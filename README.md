@@ -1,7 +1,7 @@
 ## App
 
 ### Dev setup
-1. Running the CLI - mvn spring-boot:run
+1. Running the CLI: mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev"
 
 ## For later 
 1. Transaction comment may have typos (mikk for milk), or have a different language (doodh for milk), 
@@ -13,7 +13,7 @@
 2. Set logging level - export LOGGING_LEVEL_IO_GITHUB_HARSHJOEYIT=DEBUG
    3. Suppress maven logs 
       Pass the -q (quiet) flag to Maven:
-      mvn -q spring-boot:run
+      mvn -q spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev"
    This tells Maven to suppress all [INFO] build logs. You will go straight to the expsim:> prompt
 
 ## Docs

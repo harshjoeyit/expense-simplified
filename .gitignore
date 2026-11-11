@@ -45,6 +45,13 @@ build/
 ### Sensitive/Private Data ###
 docs/private/
 
+### SQLite Databases ###
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.db*
+
 src/main/resources/mapping-rules.yml
 src/main/resources/instruments.yml
 src/main/resources/friends.yml
