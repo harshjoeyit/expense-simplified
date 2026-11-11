@@ -8,11 +8,11 @@ spring:
       enabled: true
   config:
     import:
-      - optional:classpath:mapping-rules.yml
-      - optional:classpath:instruments.yml
       - optional:classpath:export-profile.yml
-      - optional:classpath:friends.yml
-      - optional:classpath:email-enrichment.yml
+      - optional:file:${user.home}/.expense-simplified/instruments.yml
+      - optional:file:${user.home}/.expense-simplified/friends.yml
+      - optional:file:${user.home}/.expense-simplified/mapping-rules.yml
+      - optional:file:${user.home}/.expense-simplified/email-enrichment.yml
 
   datasource:
     url: jdbc:sqlite:${user.home}/.expense-simplified/expense-simplified.db?journal_mode=WAL&foreign_keys=ON&busy_timeout=5000
