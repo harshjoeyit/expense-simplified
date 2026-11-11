@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,8 +49,9 @@ class JdbcSplitRepositoryTest {
     @Autowired
     private JdbcClient jdbcClient;
 
-    private UUID transactionId1;
-    private UUID transactionId2;
+    private Long transactionId1;
+    private Long transactionId2;
+    private final AtomicLong splitIdSeq = new AtomicLong(1);
 
     @BeforeEach
     void setUp() {
@@ -58,7 +59,7 @@ class JdbcSplitRepositoryTest {
         jdbcClient.sql("DELETE FROM transactions").update();
         jdbcClient.sql("DELETE FROM statements").update();
 
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Statement statement = Statement.builder()
@@ -72,7 +73,7 @@ class JdbcSplitRepositoryTest {
                 .build();
         statementRepository.saveStatement(statement);
 
-        transactionId1 = UUID.randomUUID();
+        transactionId1 = 1L;
         NormalizedTransaction txn1 = NormalizedTransaction.builder()
                 .id(transactionId1)
                 .statementId(statementId)
@@ -88,7 +89,7 @@ class JdbcSplitRepositoryTest {
                 .build();
         transactionRepository.saveTransaction(txn1);
 
-        transactionId2 = UUID.randomUUID();
+        transactionId2 = 2L;
         NormalizedTransaction txn2 = NormalizedTransaction.builder()
                 .id(transactionId2)
                 .statementId(statementId)
@@ -105,7 +106,7 @@ class JdbcSplitRepositoryTest {
         transactionRepository.saveTransaction(txn2);
     }
 
-    private TransactionSplit buildSplit(UUID id, UUID txnId, Integer friendId, double amount, SplitStatus status, LocalDateTime time) {
+    private TransactionSplit buildSplit(Long id, Long txnId, Integer friendId, double amount, SplitStatus status, LocalDateTime time) {
         return TransactionSplit.builder()
                 .id(id)
                 .transactionId(txnId)
@@ -121,7 +122,7 @@ class JdbcSplitRepositoryTest {
 
     @Test
     void saveAndFindById_returnsPersistedSplit() {
-        UUID splitId = UUID.randomUUID();
+        Long splitId = splitIdSeq.incrementAndGet();
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         TransactionSplit split = buildSplit(splitId, transactionId1, 1, 100.0, SplitStatus.PENDING, now);
 
@@ -141,7 +142,7 @@ class JdbcSplitRepositoryTest {
 
     @Test
     void saveSplit_updatesExistingOnConflict_andPreservesImmutableFields() {
-        UUID splitId = UUID.randomUUID();
+        Long splitId = splitIdSeq.incrementAndGet();
         LocalDateTime originalTime = LocalDateTime.now().minusHours(1).truncatedTo(ChronoUnit.SECONDS);
         LocalDateTime updatedTime = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         TransactionSplit original = buildSplit(splitId, transactionId1, 1, 100.0, SplitStatus.PENDING, originalTime);
@@ -184,9 +185,9 @@ class JdbcSplitRepositoryTest {
     @Test
     void findSplitsByTxnId_returnsOnlySplitsForTargetTxn() {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        TransactionSplit split1 = buildSplit(UUID.randomUUID(), transactionId1, 1, 100.0, SplitStatus.PENDING, now);
-        TransactionSplit split2 = buildSplit(UUID.randomUUID(), transactionId1, 2, 100.0, SplitStatus.PENDING, now);
-        TransactionSplit split3 = buildSplit(UUID.randomUUID(), transactionId2, 1, 50.0, SplitStatus.PENDING, now);
+        TransactionSplit split1 = buildSplit(splitIdSeq.incrementAndGet(), transactionId1, 1, 100.0, SplitStatus.PENDING, now);
+        TransactionSplit split2 = buildSplit(splitIdSeq.incrementAndGet(), transactionId1, 2, 100.0, SplitStatus.PENDING, now);
+        TransactionSplit split3 = buildSplit(splitIdSeq.incrementAndGet(), transactionId2, 1, 50.0, SplitStatus.PENDING, now);
 
         splitRepository.saveSplits(List.of(split1, split2, split3));
 
@@ -198,8 +199,8 @@ class JdbcSplitRepositoryTest {
     @Test
     void deleteSplitsByTxnId_removesSplitsForMatchingTxnOnly() {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        TransactionSplit split1 = buildSplit(UUID.randomUUID(), transactionId1, 1, 100.0, SplitStatus.PENDING, now);
-        TransactionSplit split2 = buildSplit(UUID.randomUUID(), transactionId2, 2, 50.0, SplitStatus.PENDING, now);
+        TransactionSplit split1 = buildSplit(splitIdSeq.incrementAndGet(), transactionId1, 1, 100.0, SplitStatus.PENDING, now);
+        TransactionSplit split2 = buildSplit(splitIdSeq.incrementAndGet(), transactionId2, 2, 50.0, SplitStatus.PENDING, now);
 
         splitRepository.saveSplits(List.of(split1, split2));
 
@@ -212,9 +213,9 @@ class JdbcSplitRepositoryTest {
     @Test
     void findPendingSplits_respectsLimitAndStatus() {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        TransactionSplit pending1 = buildSplit(UUID.randomUUID(), transactionId1, 1, 100.0, SplitStatus.PENDING, now.minusHours(2));
-        TransactionSplit pending2 = buildSplit(UUID.randomUUID(), transactionId1, 2, 100.0, SplitStatus.PENDING, now.minusHours(1));
-        TransactionSplit posted = buildSplit(UUID.randomUUID(), transactionId2, 3, 50.0, SplitStatus.POSTED, now);
+        TransactionSplit pending1 = buildSplit(splitIdSeq.incrementAndGet(), transactionId1, 1, 100.0, SplitStatus.PENDING, now.minusHours(2));
+        TransactionSplit pending2 = buildSplit(splitIdSeq.incrementAndGet(), transactionId1, 2, 100.0, SplitStatus.PENDING, now.minusHours(1));
+        TransactionSplit posted = buildSplit(splitIdSeq.incrementAndGet(), transactionId2, 3, 50.0, SplitStatus.POSTED, now);
 
         splitRepository.saveSplits(List.of(pending1, pending2, posted));
 
@@ -226,7 +227,7 @@ class JdbcSplitRepositoryTest {
 
     @Test
     void markAsPosted_updatesStatusToPosted() {
-        UUID splitId = UUID.randomUUID();
+        Long splitId = splitIdSeq.incrementAndGet();
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         TransactionSplit split = buildSplit(splitId, transactionId1, 1, 100.0, SplitStatus.PENDING, now);
 

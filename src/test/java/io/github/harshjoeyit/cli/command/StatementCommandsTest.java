@@ -38,7 +38,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -100,7 +99,7 @@ class StatementCommandsTest {
         File file = Files.createFile(tempDir.resolve("test.csv")).toFile();
         when(instrumentService.getStatementType("HDFC_ACC")).thenReturn(Optional.of(StatementType.HDFC_ACC));
 
-        UUID existingStmtId = UUID.randomUUID();
+        Long existingStmtId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder().build();
         StatementOverlapSummary summary = new StatementOverlapSummary(
                 existingStmtId,
@@ -134,8 +133,8 @@ class StatementCommandsTest {
         File file = Files.createFile(tempDir.resolve("test.csv")).toFile();
         when(instrumentService.getStatementType("HDFC_ACC")).thenReturn(Optional.of(StatementType.HDFC_ACC));
 
-        UUID existingStmtId = UUID.randomUUID();
-        UUID newStmtId = UUID.randomUUID();
+        Long existingStmtId = 1L;
+        Long newStmtId = 2L;
         Statement statement = Statement.builder().id(newStmtId).build();
 
         NormalizedTransaction newTxn = NormalizedTransaction.builder()
@@ -186,7 +185,7 @@ class StatementCommandsTest {
         File file = Files.createFile(tempDir.resolve("test.csv")).toFile();
         when(instrumentService.getStatementType("HDFC_ACC")).thenReturn(Optional.of(StatementType.HDFC_ACC));
 
-        UUID newStmtId = UUID.randomUUID();
+        Long newStmtId = 2L;
         Statement statement = Statement.builder().id(newStmtId).build();
 
         NormalizedTransaction newTxn = NormalizedTransaction.builder()
@@ -221,7 +220,7 @@ class StatementCommandsTest {
     @Test
     @DisplayName("export displays generated file names and absolute paths with summary counts")
     void export_whenFilesCreated_returnsFormattedFileNamesAndPaths() {
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         Path fakeExport = Path.of("./export/PURCHASE_1793543542.csv");
         when(csvExportService.exportPreflight(any())).thenReturn(new ExportPreflightResult(1, Map.of()));
         when(csvExportService.export(any(), eq("default"), eq("./export"))).thenReturn(new CsvExportResult(1, Map.of(), List.of(fakeExport)));
@@ -238,7 +237,7 @@ class StatementCommandsTest {
     @Test
     @DisplayName("export when no files created returns informative message")
     void export_whenNoFilesCreated_returnsNoTransactionsMessage() {
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         when(csvExportService.exportPreflight(any())).thenReturn(new ExportPreflightResult(0, Map.of()));
         when(csvExportService.export(any(), eq("default"), eq("./export"))).thenReturn(new CsvExportResult(0, Map.of(), List.of()));
 
@@ -250,7 +249,7 @@ class StatementCommandsTest {
     @Test
     @DisplayName("export with yes flag bypasses prompt and reports excluded transactions in summary")
     void export_whenPendingExcludedAndYesBypass_exportsWithoutPromptAndShowsSummary() {
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         Path fakeExport = Path.of("./export/PURCHASE_1793543542.csv");
         Map<ExportExclusionReason, Integer> excluded = Map.of(ExportExclusionReason.PENDING_REVIEW, 3);
         when(csvExportService.exportPreflight(any())).thenReturn(new ExportPreflightResult(5, excluded));
@@ -268,7 +267,7 @@ class StatementCommandsTest {
     @Test
     @DisplayName("export when pending excluded and prompt not confirmed cancels export")
     void export_whenPendingExcludedAndPromptNotConfirmed_cancelsExport() {
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         Map<ExportExclusionReason, Integer> excluded = Map.of(ExportExclusionReason.PENDING_REVIEW, 2);
         when(csvExportService.exportPreflight(any())).thenReturn(new ExportPreflightResult(4, excluded));
 
@@ -284,7 +283,7 @@ class StatementCommandsTest {
         File file = Files.createFile(tempDir.resolve("test.csv")).toFile();
         when(instrumentService.getStatementType("HDFC_ACC")).thenReturn(Optional.of(StatementType.HDFC_ACC));
 
-        UUID newStmtId = UUID.randomUUID();
+        Long newStmtId = 2L;
         Statement statement = Statement.builder().id(newStmtId).build();
 
         NormalizedTransaction newTxn = NormalizedTransaction.builder()
@@ -315,8 +314,8 @@ class StatementCommandsTest {
     @Test
     @DisplayName("review displays bullet points for enriched items beneath transaction line")
     void review_displaysBulletPointsForEnrichedItems() throws Exception {
-        UUID stmtId = UUID.randomUUID();
-        UUID txnId = UUID.randomUUID();
+        Long stmtId = 1L;
+        Long txnId = 10L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
                 .statementId(stmtId)

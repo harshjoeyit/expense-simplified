@@ -5,9 +5,9 @@
 -- until assigned via merchant mapping rules or user categorization during review.
 
 CREATE TABLE IF NOT EXISTS transactions_new (
-    id                TEXT PRIMARY KEY,
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
     instrument_id     TEXT NOT NULL,
-    statement_id      TEXT NOT NULL,
+    statement_id      INTEGER NOT NULL,
     datetime          TEXT NOT NULL,
     value_datetime    TEXT,
     amount            REAL NOT NULL,

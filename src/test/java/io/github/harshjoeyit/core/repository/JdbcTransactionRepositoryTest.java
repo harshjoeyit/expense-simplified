@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,7 +40,8 @@ class JdbcTransactionRepositoryTest {
     @Autowired
     private JdbcClient jdbcClient;
 
-    private UUID statementId;
+    private Long statementId;
+    private final AtomicLong txnIdSeq = new AtomicLong(1);
 
     @BeforeEach
     void setUp() {
@@ -48,11 +49,9 @@ class JdbcTransactionRepositoryTest {
         jdbcClient.sql("DELETE FROM transactions").update();
         jdbcClient.sql("DELETE FROM statements").update();
 
-        statementId = UUID.randomUUID();
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Statement statement = Statement.builder()
-                .id(statementId)
                 .fileType(FileType.DELIMITED)
                 .filePath("/test/statement.csv")
                 .instrumentId("HDFC_ACC")
@@ -61,10 +60,11 @@ class JdbcTransactionRepositoryTest {
                 .updatedAt(now)
                 .build();
 
-        statementRepository.saveStatement(statement);
+        statement = statementRepository.saveStatement(statement);
+        statementId = statement.id();
     }
 
-    private NormalizedTransaction buildSampleTransaction(UUID txnId, LocalDateTime datetime, TxnReviewStatus status) {
+    private NormalizedTransaction buildSampleTransaction(Long txnId, LocalDateTime datetime, TxnReviewStatus status) {
         return NormalizedTransaction.builder()
                 .id(txnId)
                 .statementId(statementId)
@@ -92,7 +92,7 @@ class JdbcTransactionRepositoryTest {
 
     @Test
     void saveAndFindById_returnsPersistedTransaction() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = txnIdSeq.incrementAndGet();
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         NormalizedTransaction txn = buildSampleTransaction(txnId, now, TxnReviewStatus.PENDING);
 
@@ -122,7 +122,7 @@ class JdbcTransactionRepositoryTest {
 
     @Test
     void saveTransaction_updatesExistingOnConflict_andPreservesCreatedAt() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = txnIdSeq.incrementAndGet();
         LocalDateTime originalTime = LocalDateTime.now().minusHours(5).truncatedTo(ChronoUnit.SECONDS);
         NormalizedTransaction txn = buildSampleTransaction(txnId, originalTime, TxnReviewStatus.PENDING);
 
@@ -154,8 +154,8 @@ class JdbcTransactionRepositoryTest {
     @Test
     void findByStatementId_returnsAllTransactionsForStatement() {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        NormalizedTransaction txn1 = buildSampleTransaction(UUID.randomUUID(), now.minusHours(2), TxnReviewStatus.PENDING);
-        NormalizedTransaction txn2 = buildSampleTransaction(UUID.randomUUID(), now.minusHours(1), TxnReviewStatus.AUTO_REVIEWED);
+        NormalizedTransaction txn1 = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(2), TxnReviewStatus.PENDING);
+        NormalizedTransaction txn2 = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(1), TxnReviewStatus.AUTO_REVIEWED);
 
         transactionRepository.saveTransactions(List.of(txn1, txn2));
 
@@ -168,9 +168,9 @@ class JdbcTransactionRepositoryTest {
     @Test
     void findPendingReviewTransactionsByStatementId_returnsOnlyPendingInChronologicalOrder() {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        NormalizedTransaction olderPending = buildSampleTransaction(UUID.randomUUID(), now.minusHours(2), TxnReviewStatus.PENDING);
-        NormalizedTransaction newerPending = buildSampleTransaction(UUID.randomUUID(), now.minusHours(1), TxnReviewStatus.PENDING);
-        NormalizedTransaction reviewed = buildSampleTransaction(UUID.randomUUID(), now.minusHours(3), TxnReviewStatus.MANUAL_REVIEWED);
+        NormalizedTransaction olderPending = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(2), TxnReviewStatus.PENDING);
+        NormalizedTransaction newerPending = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(1), TxnReviewStatus.PENDING);
+        NormalizedTransaction reviewed = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(3), TxnReviewStatus.MANUAL_REVIEWED);
 
         transactionRepository.saveTransactions(List.of(newerPending, reviewed, olderPending));
 
@@ -183,9 +183,9 @@ class JdbcTransactionRepositoryTest {
     @Test
     void findReviewedTransactionsByStatementId_returnsAutoAndManualReviewedInChronologicalOrder() {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        NormalizedTransaction manualReviewed = buildSampleTransaction(UUID.randomUUID(), now.minusHours(2), TxnReviewStatus.MANUAL_REVIEWED);
-        NormalizedTransaction autoReviewed = buildSampleTransaction(UUID.randomUUID(), now.minusHours(1), TxnReviewStatus.AUTO_REVIEWED);
-        NormalizedTransaction pending = buildSampleTransaction(UUID.randomUUID(), now.minusHours(3), TxnReviewStatus.PENDING);
+        NormalizedTransaction manualReviewed = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(2), TxnReviewStatus.MANUAL_REVIEWED);
+        NormalizedTransaction autoReviewed = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(1), TxnReviewStatus.AUTO_REVIEWED);
+        NormalizedTransaction pending = buildSampleTransaction(txnIdSeq.incrementAndGet(), now.minusHours(3), TxnReviewStatus.PENDING);
 
         transactionRepository.saveTransactions(List.of(autoReviewed, pending, manualReviewed));
 
@@ -202,13 +202,13 @@ class JdbcTransactionRepositoryTest {
         LocalDateTime t3Time = LocalDateTime.parse("2024-08-31T20:00:00");
         LocalDateTime outTime = LocalDateTime.parse("2024-09-01T00:00:00");
 
-        NormalizedTransaction t1 = buildSampleTransaction(UUID.randomUUID(), t1Time, TxnReviewStatus.PENDING);
+        NormalizedTransaction t1 = buildSampleTransaction(txnIdSeq.incrementAndGet(), t1Time, TxnReviewStatus.PENDING);
         t1.setAmount(100.0);
-        NormalizedTransaction t2 = buildSampleTransaction(UUID.randomUUID(), t2Time, TxnReviewStatus.PENDING);
+        NormalizedTransaction t2 = buildSampleTransaction(txnIdSeq.incrementAndGet(), t2Time, TxnReviewStatus.PENDING);
         t2.setAmount(200.0);
-        NormalizedTransaction t3 = buildSampleTransaction(UUID.randomUUID(), t3Time, TxnReviewStatus.PENDING);
+        NormalizedTransaction t3 = buildSampleTransaction(txnIdSeq.incrementAndGet(), t3Time, TxnReviewStatus.PENDING);
         t3.setAmount(300.0);
-        NormalizedTransaction outOfRange = buildSampleTransaction(UUID.randomUUID(), outTime, TxnReviewStatus.PENDING);
+        NormalizedTransaction outOfRange = buildSampleTransaction(txnIdSeq.incrementAndGet(), outTime, TxnReviewStatus.PENDING);
         outOfRange.setAmount(400.0);
 
         transactionRepository.saveTransactions(List.of(t3, t1, outOfRange, t2));
@@ -228,11 +228,11 @@ class JdbcTransactionRepositoryTest {
         LocalDateTime start = LocalDateTime.parse("2024-08-01T00:00:00");
         LocalDateTime end = LocalDateTime.parse("2024-09-01T00:00:00");
 
-        NormalizedTransaction atStart = buildSampleTransaction(UUID.randomUUID(), start, TxnReviewStatus.PENDING);
+        NormalizedTransaction atStart = buildSampleTransaction(txnIdSeq.incrementAndGet(), start, TxnReviewStatus.PENDING);
         atStart.setAmount(10.0);
-        NormalizedTransaction inside = buildSampleTransaction(UUID.randomUUID(), LocalDateTime.parse("2024-08-31T23:59:59"), TxnReviewStatus.PENDING);
+        NormalizedTransaction inside = buildSampleTransaction(txnIdSeq.incrementAndGet(), LocalDateTime.parse("2024-08-31T23:59:59"), TxnReviewStatus.PENDING);
         inside.setAmount(20.0);
-        NormalizedTransaction atEnd = buildSampleTransaction(UUID.randomUUID(), end, TxnReviewStatus.PENDING);
+        NormalizedTransaction atEnd = buildSampleTransaction(txnIdSeq.incrementAndGet(), end, TxnReviewStatus.PENDING);
         atEnd.setAmount(30.0);
 
         transactionRepository.saveTransactions(List.of(atStart, inside, atEnd));
@@ -246,7 +246,7 @@ class JdbcTransactionRepositoryTest {
 
     @Test
     void saveTransaction_whenTypeIsNull_persistsSuccessfullyWithoutConstraintViolation() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = txnIdSeq.incrementAndGet();
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         NormalizedTransaction txn = buildSampleTransaction(txnId, now, TxnReviewStatus.PENDING);
         txn.setType(null); // Unassigned type from bank account statement before review

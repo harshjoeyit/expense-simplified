@@ -35,9 +35,9 @@ public class SplitCommands {
     )
     public String split(
             @Option(longNames = "limit", shortNames = 'n', defaultValue = "10", description = "Maximum number of splits to display") int limit,
-            @Option(longNames = "statement", shortNames = 's', description = "Filter splits by statement ID") UUID statementId,
+            @Option(longNames = "statement", shortNames = 's', description = "Filter splits by statement ID") Long statementId,
             @Option(longNames = "all", shortNames = 'a', description = "Show all splits including POSTED (default shows only PENDING)") boolean showAll,
-            @Option(longNames = "mark-posted", description = "Mark a split as POSTED (recorded in Splitwise) using Split ID") UUID markPostedId
+            @Option(longNames = "mark-posted", description = "Mark a split as POSTED (recorded in Splitwise) using Split ID") Long markPostedId
     ) {
         // Handle --mark-posted
         if (markPostedId != null) {
@@ -55,7 +55,7 @@ public class SplitCommands {
         List<TransactionSplit> splits;
         if (statementId != null) {
             List<NormalizedTransaction> txns = transactionRepository.findByStatementId(statementId);
-            Set<UUID> txnIds = txns.stream().map(NormalizedTransaction::getId).collect(Collectors.toSet());
+            Set<Long> txnIds = txns.stream().map(NormalizedTransaction::getId).collect(Collectors.toSet());
             List<TransactionSplit> baseSplits = showAll
                     ? splitRepository.findAll(Integer.MAX_VALUE)
                     : splitRepository.findPendingSplits(Integer.MAX_VALUE);

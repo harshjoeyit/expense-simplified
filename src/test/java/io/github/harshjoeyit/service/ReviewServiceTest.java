@@ -24,7 +24,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,7 +55,7 @@ class ReviewServiceTest {
     @Test
     void findPendingReviewTransaction_nullStatementId_findsLatestAndReturnsTransactions() {
         // Arrange
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder().id(statementId).build();
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
@@ -79,7 +78,7 @@ class ReviewServiceTest {
     @Test
     void findPendingReviewTransaction_withStatementId_findsByIdAndReturnsTransactions() {
         // Arrange
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder().id(statementId).build();
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
@@ -102,7 +101,7 @@ class ReviewServiceTest {
     @Test
     void findPendingReviewTransaction_statementNotFound_throwsNoSuchElementException() {
         // Arrange
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         when(statementRepository.findById(statementId)).thenReturn(Optional.empty());
 
         // Act & Assert
@@ -125,7 +124,7 @@ class ReviewServiceTest {
     @Test
     void findPendingReviewTransaction_noTransactionsFound_returnsEmpty() {
         // Arrange
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder().id(statementId).build();
 
         when(statementRepository.findById(statementId)).thenReturn(Optional.of(statement));
@@ -144,8 +143,8 @@ class ReviewServiceTest {
     @Test
     void resolveTransaction_transactionFound_updatesOnlyProvidedFields() {
         // Arrange
-        UUID txnId = UUID.randomUUID();
-        UUID statementId = UUID.randomUUID();
+        Long txnId = 10L;
+        Long statementId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
                 .category(TxnCategory.FOOD)
@@ -176,8 +175,8 @@ class ReviewServiceTest {
     @Test
     void resolveTransaction_saveRule_updatesTransactionAndSavesRule() {
         // Arrange
-        UUID txnId = UUID.randomUUID();
-        UUID statementId = UUID.randomUUID();
+        Long txnId = 10L;
+        Long statementId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .counterpartyId("CP-123")
                 .statementId(statementId)
@@ -218,10 +217,10 @@ class ReviewServiceTest {
     @Test
     void resolveTransaction_incompleteSaveRule_throwsInvalidMappingRuleException() {
         // Arrange
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 10L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .counterpartyId("CP-123")
-                .statementId(UUID.randomUUID())
+                .statementId(1L)
                 .category(TxnCategory.FOOD)
                 .type(TxnType.PURCHASE)
                 .build();
@@ -380,8 +379,8 @@ class ReviewServiceTest {
     @Test
     void resolveTransaction_lastReviewedTransaction_updatesStatementAsReviewComplete() {
         // Arrange
-        UUID txnId = UUID.randomUUID();
-        UUID statementId = UUID.randomUUID();
+        Long txnId = 10L;
+        Long statementId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
                 .category(TxnCategory.FOOD)
@@ -416,8 +415,8 @@ class ReviewServiceTest {
     @Test
     void resolveTransaction_moreTransactionToBeReviewed_doesNoUpdateStatementAsReviewComplete() {
         // Arrange
-        UUID txnId = UUID.randomUUID();
-        UUID statementId = UUID.randomUUID();
+        Long txnId = 10L;
+        Long statementId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
                 .category(TxnCategory.FOOD)
@@ -444,7 +443,7 @@ class ReviewServiceTest {
     @Test
     void resolveTransaction_noTransactionFound_throwsInvalidTransactionIdException() {
         // Arrange
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 10L;
         when(transactionRepository.findById(txnId)).thenReturn(Optional.empty());
 
         // Act & Assert
@@ -460,7 +459,7 @@ class ReviewServiceTest {
 
     @Test
     void getTransaction_whenFound_returnsTransaction() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 10L;
         NormalizedTransaction txn = NormalizedTransaction.builder().id(txnId).build();
         when(transactionRepository.findById(txnId)).thenReturn(Optional.of(txn));
 
@@ -472,7 +471,7 @@ class ReviewServiceTest {
 
     @Test
     void getTransaction_whenNotFound_returnsEmpty() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 10L;
         when(transactionRepository.findById(txnId)).thenReturn(Optional.empty());
 
         Optional<NormalizedTransaction> result = reviewService.getTransaction(txnId);

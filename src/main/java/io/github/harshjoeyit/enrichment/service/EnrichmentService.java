@@ -35,8 +35,8 @@ public class EnrichmentService {
     private final int searchDaysBefore;
     private final int searchDaysAfter;
 
-    private final Map<UUID, EnrichmentStatus> statusMap = new ConcurrentHashMap<>();
-    private final Map<UUID, String> errorMap = new ConcurrentHashMap<>();
+    private final Map<Long, EnrichmentStatus> statusMap = new ConcurrentHashMap<>();
+    private final Map<Long, String> errorMap = new ConcurrentHashMap<>();
 
     @Autowired
     public EnrichmentService(
@@ -73,21 +73,21 @@ public class EnrichmentService {
                 && config.accounts() != null && !config.accounts().isEmpty();
     }
 
-    public EnrichmentStatus getStatus(UUID statementId) {
+    public EnrichmentStatus getStatus(Long statementId) {
         if (statementId == null) {
             return EnrichmentStatus.NOT_STARTED;
         }
         return statusMap.getOrDefault(statementId, EnrichmentStatus.NOT_STARTED);
     }
 
-    public String getErrorMessage(UUID statementId) {
+    public String getErrorMessage(Long statementId) {
         if (statementId == null) {
             return null;
         }
         return errorMap.get(statementId);
     }
 
-    public CompletableFuture<Void> enrichStatementAsync(UUID statementId) {
+    public CompletableFuture<Void> enrichStatementAsync(Long statementId) {
         if (statementId == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -139,9 +139,9 @@ public class EnrichmentService {
                     }
                 }
 
-                Map<UUID, List<TransactionItem>> matched = matcher.match(txns, allReceipts);
+                Map<Long, List<TransactionItem>> matched = matcher.match(txns, allReceipts);
 
-                for (Map.Entry<UUID, List<TransactionItem>> entry : matched.entrySet()) {
+                for (Map.Entry<Long, List<TransactionItem>> entry : matched.entrySet()) {
                     itemRepository.deleteByTransactionId(entry.getKey());
                     itemRepository.saveAll(entry.getValue());
                 }
@@ -158,14 +158,14 @@ public class EnrichmentService {
         });
     }
 
-    public void retryEnrichment(UUID statementId) {
+    public void retryEnrichment(Long statementId) {
         if (statementId != null) {
             errorMap.remove(statementId);
             enrichStatementAsync(statementId);
         }
     }
 
-    public List<TransactionItem> getItemsForTransaction(UUID transactionId) {
+    public List<TransactionItem> getItemsForTransaction(Long transactionId) {
         if (transactionId == null) {
             return Collections.emptyList();
         }

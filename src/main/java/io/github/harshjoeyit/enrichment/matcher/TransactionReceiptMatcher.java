@@ -58,7 +58,7 @@ public class TransactionReceiptMatcher {
                 : new ConfigPlatformAliasProvider();
     }
 
-    public Map<UUID, List<TransactionItem>> match(
+    public Map<Long, List<TransactionItem>> match(
             List<NormalizedTransaction> transactions,
             List<OrderReceipt> receipts
     ) {
@@ -69,7 +69,7 @@ public class TransactionReceiptMatcher {
         }
 
         Set<OrderReceipt> usedReceipts = new HashSet<>();
-        Map<UUID, List<TransactionItem>> result = new LinkedHashMap<>();
+        Map<Long, List<TransactionItem>> result = new LinkedHashMap<>();
 
         for (NormalizedTransaction txn : transactions) {
             if (txn.getDirection() != TxnDirection.DEBIT) {

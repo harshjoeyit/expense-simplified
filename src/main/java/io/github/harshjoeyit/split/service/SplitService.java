@@ -33,7 +33,7 @@ public class SplitService {
         this.splitRepository = splitRepository;
     }
 
-    public SplitResult split(UUID txnId, SplitInput splitInput)
+    public SplitResult split(Long txnId, SplitInput splitInput)
             throws InvalidTransactionId, InvalidSplitException {
 
         NormalizedTransaction txn = transactionRepository
@@ -99,11 +99,11 @@ public class SplitService {
         }
 
         // Todo: following two ops should be part of txn (to be atomic) when DB is implemented.
-        splitRepository.saveSplits(splits);
+        List<TransactionSplit> savedSplits = splitRepository.saveSplits(splits);
         double myShare = selfInvolved ? selfShare : 0.0;
         txn.setMyShare(myShare);
         transactionRepository.saveTransaction(txn);
-        return new SplitResult(myShare, splits);
+        return new SplitResult(myShare, savedSplits);
     }
 
     private SplitResult splitPercentAndSave(NormalizedTransaction txn, SplitInput splitInput) {
@@ -145,11 +145,11 @@ public class SplitService {
         }
 
         // Todo: following two ops should be part of txn (to be atomic) when DB is implemented.
-        splitRepository.saveSplits(splits);
+        List<TransactionSplit> savedSplits = splitRepository.saveSplits(splits);
         double myShare = selfInvolved ? selfShare : 0.0;
         txn.setMyShare(myShare);
         transactionRepository.saveTransaction(txn);
-        return new SplitResult(myShare, splits);
+        return new SplitResult(myShare, savedSplits);
     }
 
     private SplitResult splitEqualAndSave(NormalizedTransaction txn, SplitInput splitInput) {
@@ -187,11 +187,11 @@ public class SplitService {
         }
 
         // Todo: following two ops should be part of txn (to be atomic) when DB is implemented.
-        splitRepository.saveSplits(splits);
+        List<TransactionSplit> savedSplits = splitRepository.saveSplits(splits);
         double myShare = selfInvolved ? selfShareAmt : 0.0;
         txn.setMyShare(myShare);
         transactionRepository.saveTransaction(txn);
-        return new SplitResult(myShare, splits);
+        return new SplitResult(myShare, savedSplits);
     }
 
     private SplitResult splitCustomAndSave(NormalizedTransaction txn, SplitInput splitInput) {
@@ -219,11 +219,11 @@ public class SplitService {
         }
 
         // Todo: following two ops should be part of txn (to be atomic) when DB is implemented.
-        splitRepository.saveSplits(splits);
+        List<TransactionSplit> savedSplits = splitRepository.saveSplits(splits);
         double myShare = selfInvolved ? selfShareAmt : 0.0;
         txn.setMyShare(myShare);
         transactionRepository.saveTransaction(txn);
-        return new SplitResult(myShare, splits);
+        return new SplitResult(myShare, savedSplits);
     }
 
     private void validateSplitInput(SplitInput splitInput) throws InvalidSplitException {

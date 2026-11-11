@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,7 +57,7 @@ class TransactionDeduplicationEngineTest {
     @Test
     @DisplayName("100% duplicate: all transactions exist in database -> isFullDuplicate() is true")
     void deduplicate_fullDuplicate_allMarkedAsDuplicates() {
-        UUID existingStmtId = UUID.randomUUID();
+        Long existingStmtId = 1L;
         NormalizedTransaction existing1 = createTxn("HDFC_ACC", existingStmtId, "2024-08-01T10:00:00", 100.0, TxnDirection.DEBIT, "REF1", "Merchant A");
         NormalizedTransaction existing2 = createTxn("HDFC_ACC", existingStmtId, "2024-08-05T12:00:00", 200.0, TxnDirection.DEBIT, "REF2", "Merchant B");
 
@@ -80,7 +79,7 @@ class TransactionDeduplicationEngineTest {
     @Test
     @DisplayName("Partial duplicates: skips existing and captures new transactions and statement summaries")
     void deduplicate_partialDuplicate_identifiesNewAndDuplicatesWithSummaries() {
-        UUID stmtA = UUID.randomUUID();
+        Long stmtA = 1L;
         NormalizedTransaction existingAug1 = createTxn("HDFC_ACC", stmtA, "2024-08-01T10:00:00", 100.0, TxnDirection.DEBIT, "REF1", "Merchant A");
 
         NormalizedTransaction incomingAug1 = createTxn("HDFC_ACC", null, "2024-08-01T10:00:00", 100.0, TxnDirection.DEBIT, "REF1", "Merchant A");
@@ -104,7 +103,7 @@ class TransactionDeduplicationEngineTest {
     @Test
     @DisplayName("Multiset matching: handles legitimate identical transactions (e.g. two coffees on the same day)")
     void deduplicate_multisetMatching_handlesIdenticalPurchasesCorrectly() {
-        UUID stmtA = UUID.randomUUID();
+        Long stmtA = 1L;
         // Database has 1 coffee purchase without a bank reference (Tier 2 match)
         NormalizedTransaction existingCoffee1 = createTxn("HDFC_CC", stmtA, "2024-08-05T14:30:00", 250.0, TxnDirection.DEBIT, null, "Starbucks");
 
@@ -125,7 +124,7 @@ class TransactionDeduplicationEngineTest {
     @Test
     @DisplayName("Cross-instrument collision: detects if statement transactions belong to another instrument")
     void deduplicate_crossInstrumentCollision_detectsCollisionAndAborts() {
-        UUID otherStmt = UUID.randomUUID();
+        Long otherStmt = 2L;
         // Transactions already exist under HDFC_SALARY
         NormalizedTransaction existingSalary1 = createTxn("HDFC_SALARY", otherStmt,
                 "2024-08-01T10:00:00", 100.0, TxnDirection.DEBIT, "REF1", "Merchant A");
@@ -149,7 +148,7 @@ class TransactionDeduplicationEngineTest {
     @Test
     @DisplayName("All-zero bankReference falls back to counterparty, keeping distinct transactions separated")
     void deduplicate_whenBankRefIsAllZeros_fallsBackToCounterparty() {
-        NormalizedTransaction existingSweep = createTxn("HDFC_ACC", UUID.randomUUID(), "2024-08-01T00:00:00", 5000.0, TxnDirection.CREDIT, "000000000000000", "SWEEP-IN CREDIT");
+        NormalizedTransaction existingSweep = createTxn("HDFC_ACC", 1L, "2024-08-01T00:00:00", 5000.0, TxnDirection.CREDIT, "000000000000000", "SWEEP-IN CREDIT");
         NormalizedTransaction incomingInterest = createTxn("HDFC_ACC", null, "2024-08-01T00:00:00", 5000.0, TxnDirection.CREDIT, "000000000000000", "INTEREST PAID");
 
         when(transactionRepository.findByDateRange(any(), any())).thenReturn(List.of(existingSweep));
@@ -163,7 +162,7 @@ class TransactionDeduplicationEngineTest {
 
     private NormalizedTransaction createTxn(
             String instrumentId,
-            UUID statementId,
+            Long statementId,
             String datetime,
             Double amount,
             TxnDirection direction,

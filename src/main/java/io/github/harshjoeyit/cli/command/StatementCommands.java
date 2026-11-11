@@ -197,7 +197,7 @@ public class StatementCommands extends AbstractShellComponent {
             description = "Manually review transactions to update category, type, remarks, etc"
     )
     public void review(
-            @Option(longNames = "statement", shortNames = 's', description = "Statement ID (Ex - 263672ac-6db2-4d00-b82c-fba61feb1df9)") UUID statementId
+            @Option(longNames = "statement", shortNames = 's', description = "Statement ID (Ex - 1)") Long statementId
     ) {
         PrintWriter writer = getTerminal().writer();
         try {
@@ -209,7 +209,7 @@ public class StatementCommands extends AbstractShellComponent {
                 return;
             }
 
-            UUID effectiveStatementId = (statementId != null)
+            Long effectiveStatementId = (statementId != null)
                     ? statementId
                     : transactions.get(0).getStatementId();
             handleEnrichmentStatusCheck(effectiveStatementId, writer);
@@ -228,7 +228,7 @@ public class StatementCommands extends AbstractShellComponent {
             while (i < transactions.size()) {
                 // Load the transaction from database again, so that in-memory copy is not adrift from database
                 // and CLI always reflects latest persisted transaction and
-                UUID currentTxnId = transactions.get(i).getId();
+                Long currentTxnId = transactions.get(i).getId();
                 NormalizedTransaction txn = reviewService.getTransaction(currentTxnId)
                         .orElse(transactions.get(i));
                 transactions.set(i, txn);
@@ -385,7 +385,7 @@ public class StatementCommands extends AbstractShellComponent {
             description = "Export reviewed transactions into CSV"
     )
     public String export(
-            @Option(longNames = "statement", shortNames = 's', description = "Statement ID (Ex - 263672ac-6db2-4d00-b82c-fba61feb1df9)") UUID statementId,
+            @Option(longNames = "statement", shortNames = 's', description = "Statement ID (Ex - 1)") Long statementId,
             @Option(longNames = "from", shortNames = 'f', description = "Period start date (YYYY-MM-DD)") LocalDate periodStartDate,
             @Option(longNames = "to", shortNames = 't', description = "Period end date (YYYY-MM-DD)") LocalDate periodEndDate,
             @Option(longNames = "profile", shortNames = 'p', defaultValue = "default", description = "Export profile name (e.g. default, notion)") String profile,
@@ -884,7 +884,7 @@ public class StatementCommands extends AbstractShellComponent {
         // Render with max terminal width (e.g., 120 columns)
         String renderedTable = tableBuilder.build().render(140);
 
-        UUID statementId = !transactions.isEmpty() ? transactions.get(0).getStatementId() : null;
+        Long statementId = !transactions.isEmpty() ? transactions.get(0).getStatementId() : null;
 
 //        return String.format("%nParsed %d transactions from %s (%s):%n%n%s%n%s%n",
 //                transactions.size(), filename, type, statementId, renderedTable);
@@ -962,7 +962,7 @@ public class StatementCommands extends AbstractShellComponent {
         return tableBuilder.build().render(120);
     }
 
-    private void handleEnrichmentStatusCheck(UUID statementId, PrintWriter writer) {
+    private void handleEnrichmentStatusCheck(Long statementId, PrintWriter writer) {
         if (!enrichmentService.isEnabled()) {
             return;
         }

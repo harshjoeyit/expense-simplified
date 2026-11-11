@@ -4,12 +4,11 @@ import io.github.harshjoeyit.core.model.StatementReviewStatus;
 import lombok.Builder;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Builder
 public record TransactionSplit(
-        UUID id,
-        UUID transactionId,
+        Long id,
+        Long transactionId,
         Integer friendId,
         String friendName,
         double amount,
@@ -19,7 +18,7 @@ public record TransactionSplit(
         LocalDateTime updatedAt
 ) {
     public static class TransactionSplitBuilder {
-        private UUID id = UUID.randomUUID();
+        private Long id;
         private SplitStatus status = SplitStatus.PENDING;
         private LocalDateTime createdAt = LocalDateTime.now();
         private LocalDateTime updatedAt = LocalDateTime.now();

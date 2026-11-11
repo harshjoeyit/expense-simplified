@@ -82,17 +82,17 @@ public class TransactionDeduplicationEngine {
             return List.of();
         }
 
-        Map<UUID, List<DuplicateMatch>> byStatementId = new LinkedHashMap<>();
+        Map<Long, List<DuplicateMatch>> byStatementId = new LinkedHashMap<>();
         for (DuplicateMatch match : duplicates) {
-            UUID stmtId = match.existing().getStatementId();
+            Long stmtId = match.existing().getStatementId();
             if (stmtId != null) {
                 byStatementId.computeIfAbsent(stmtId, k -> new ArrayList<>()).add(match);
             }
         }
 
         List<StatementOverlapSummary> summaries = new ArrayList<>();
-        for (Map.Entry<UUID, List<DuplicateMatch>> entry : byStatementId.entrySet()) {
-            UUID stmtId = entry.getKey();
+        for (Map.Entry<Long, List<DuplicateMatch>> entry : byStatementId.entrySet()) {
+            Long stmtId = entry.getKey();
             List<DuplicateMatch> matches = entry.getValue();
 
             String instrumentId = matches.get(0).existing().getInstrumentId();

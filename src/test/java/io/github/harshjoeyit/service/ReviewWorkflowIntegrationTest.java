@@ -16,7 +16,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,7 +38,7 @@ class ReviewWorkflowIntegrationTest {
 
     @Test
     void resolveTransaction_persistsReviewedFieldsAndPreservesCreatedAt() throws InterruptedException {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder()
                 .id(statementId)
                 .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
@@ -99,7 +98,7 @@ class ReviewWorkflowIntegrationTest {
 
     @Test
     void resolveTransaction_completesStatement_whenAllTransactionsResolved() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder()
                 .id(statementId)
                 .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
@@ -130,7 +129,7 @@ class ReviewWorkflowIntegrationTest {
 
     @Test
     void resolveTransaction_savesRuleAndAutoReviewsFutureTransactions() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder()
                 .id(statementId)
                 .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
@@ -185,7 +184,7 @@ class ReviewWorkflowIntegrationTest {
 
     @Test
     void resolveTransaction_whenSaveRuleIsNull_doesNotPersistRule() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder()
                 .id(statementId)
                 .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
@@ -216,7 +215,7 @@ class ReviewWorkflowIntegrationTest {
 
     @Test
     void saveRule_doesNotMutatePendingTransactionInRepository() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
                 .counterparty("Amazon Seller Services")
@@ -246,7 +245,7 @@ class ReviewWorkflowIntegrationTest {
 
     @Test
     void getTransaction_returnsFreshDatabaseStateAcrossMutations() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(statementId)
                 .amount(500.0)

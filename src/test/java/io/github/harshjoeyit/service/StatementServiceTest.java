@@ -23,7 +23,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,10 +63,10 @@ class StatementServiceTest {
 
     @Test
     void getStatementSummaries_returnsSummariesWithTransactionCounts_respectingLimit() {
-        UUID stmt1Id = UUID.randomUUID();
-        UUID stmt2Id = UUID.randomUUID();
-        UUID stmt3Id = UUID.randomUUID();
-        UUID stmt4Id = UUID.randomUUID();
+        Long stmt1Id = 1L;
+        Long stmt2Id = 2L;
+        Long stmt3Id = 3L;
+        Long stmt4Id = 4L;
 
         Statement stmt1 = Statement.builder().id(stmt1Id).instrumentId("ACC1").createdAt(LocalDateTime.now()).build();
         Statement stmt2 = Statement.builder().id(stmt2Id).instrumentId("ACC2").createdAt(LocalDateTime.now().minusHours(1)).build();
@@ -100,10 +99,10 @@ class StatementServiceTest {
 
     @Test
     void getStatementSummaries_defaultLimitIsThree_whenLimitIsZeroOrNegative() {
-        Statement stmt1 = Statement.builder().id(UUID.randomUUID()).createdAt(LocalDateTime.now()).build();
-        Statement stmt2 = Statement.builder().id(UUID.randomUUID()).createdAt(LocalDateTime.now()).build();
-        Statement stmt3 = Statement.builder().id(UUID.randomUUID()).createdAt(LocalDateTime.now()).build();
-        Statement stmt4 = Statement.builder().id(UUID.randomUUID()).createdAt(LocalDateTime.now()).build();
+        Statement stmt1 = Statement.builder().id(1L).createdAt(LocalDateTime.now()).build();
+        Statement stmt2 = Statement.builder().id(2L).createdAt(LocalDateTime.now()).build();
+        Statement stmt3 = Statement.builder().id(3L).createdAt(LocalDateTime.now()).build();
+        Statement stmt4 = Statement.builder().id(4L).createdAt(LocalDateTime.now()).build();
 
         when(statementRepository.findAll()).thenReturn(List.of(stmt1, stmt2, stmt3, stmt4));
         when(transactionRepository.findByStatementId(org.mockito.ArgumentMatchers.any())).thenReturn(Collections.emptyList());
@@ -174,6 +173,10 @@ class StatementServiceTest {
         );
         when(deduplicationEngine.deduplicate("HDFC_SAVINGS", List.of(parsed))).thenReturn(newTxnResult);
         when(mapper.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(statementRepository.saveStatement(any())).thenAnswer(invocation -> {
+            Statement s = invocation.getArgument(0);
+            return s.toBuilder().id(1L).build();
+        });
 
         StatementImportResult result = statementService.importStatement(
                 tempFile, FileType.DELIMITED, io.github.harshjoeyit.cli.command.StatementType.HDFC_ACC, "HDFC_SAVINGS");

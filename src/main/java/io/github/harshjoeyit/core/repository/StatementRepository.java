@@ -4,11 +4,10 @@ import io.github.harshjoeyit.core.model.Statement;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 public interface StatementRepository {
-    Optional<Statement> findById(UUID statementId);
+    Optional<Statement> findById(Long statementId);
     Optional<Statement> findLatest();
     List<Statement> findAll();
-    void saveStatement(Statement statement);
+    Statement saveStatement(Statement statement);
 }

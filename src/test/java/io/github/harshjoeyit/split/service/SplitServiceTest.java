@@ -40,11 +40,12 @@ class SplitServiceTest {
     @BeforeEach
     void setUp() {
         splitService = new SplitService(transactionRepository, splitRepository);
+        lenient().when(splitRepository.saveSplits(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
     void split_txnNotFound_throwsInvalidTransactionId() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         when(transactionRepository.findById(txnId)).thenReturn(Optional.empty());
 
         SplitInput input = SplitInput.builder()
@@ -59,7 +60,7 @@ class SplitServiceTest {
 
     @Test
     void split_amountDiffersFromTxnAmount_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -78,7 +79,7 @@ class SplitServiceTest {
 
     @Test
     void splitEqual_withSelfIncluded_updatesMyShareAndAbsorbsRemainder() throws Exception {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -114,7 +115,7 @@ class SplitServiceTest {
 
     @Test
     void splitEqual_withoutSelf_setsMyShareToZero() throws Exception {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -143,7 +144,7 @@ class SplitServiceTest {
 
     @Test
     void splitCustom_withValidAmounts_persistsSplits() throws Exception {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(150.10)
                 .build();
@@ -176,7 +177,7 @@ class SplitServiceTest {
 
     @Test
     void splitCustom_withoutSelf_setsMyShareToZero() throws Exception {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(770.0)
                 .build();
@@ -204,7 +205,7 @@ class SplitServiceTest {
 
     @Test
     void splitCustom_sumMismatch_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(150.0)
                 .build();
@@ -228,7 +229,7 @@ class SplitServiceTest {
 
     @Test
     void splitPercent_withValidPercentages_persistsSplitsAndAbsorbsRemainder() throws Exception {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -259,7 +260,7 @@ class SplitServiceTest {
 
     @Test
     void splitPercent_sumNot100_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -283,7 +284,7 @@ class SplitServiceTest {
 
     @Test
     void splitShare_withValidRatios_persistsSplitsAndAbsorbsRemainder() throws Exception {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -314,7 +315,7 @@ class SplitServiceTest {
 
     @Test
     void split_onlySelfParticipant_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -333,7 +334,7 @@ class SplitServiceTest {
 
     @Test
     void splitPercent_withZeroPercent_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -357,7 +358,7 @@ class SplitServiceTest {
 
     @Test
     void splitShare_withZeroShare_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -381,7 +382,7 @@ class SplitServiceTest {
 
     @Test
     void splitCustom_withZeroAmount_throwsInvalidSplitException() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .amount(100.0)
                 .build();
@@ -405,7 +406,7 @@ class SplitServiceTest {
 
     @Test
     void split_deletesExistingSplitsForTransactionBeforeSavingNewSplits() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
                 .amount(100.0)
@@ -432,7 +433,7 @@ class SplitServiceTest {
 
     @Test
     void split_whenReSplittingTransaction_updatesMyShareToLatestValue() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
                 .amount(770.0)

@@ -15,7 +15,6 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,7 +41,7 @@ class JdbcStatementRepositoryTest {
 
     @Test
     void saveAndFindById_returnsSavedStatement() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Statement statement = Statement.builder()
@@ -68,7 +67,7 @@ class JdbcStatementRepositoryTest {
 
     @Test
     void saveStatement_updatesExistingStatementOnConflict() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Statement statement = Statement.builder()
@@ -96,7 +95,7 @@ class JdbcStatementRepositoryTest {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Statement older = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(1L)
                 .fileType(FileType.DELIMITED)
                 .filePath("/path/older.csv")
                 .instrumentId("OLDER")
@@ -105,7 +104,7 @@ class JdbcStatementRepositoryTest {
                 .build();
 
         Statement newer = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(2L)
                 .fileType(FileType.DELIMITED)
                 .filePath("/path/newer.csv")
                 .instrumentId("NEWER")
@@ -114,7 +113,7 @@ class JdbcStatementRepositoryTest {
                 .build();
 
         Statement oldest = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(3L)
                 .fileType(FileType.DELIMITED)
                 .filePath("/path/oldest.csv")
                 .instrumentId("OLDEST")
@@ -139,7 +138,7 @@ class JdbcStatementRepositoryTest {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Statement older = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(1L)
                 .fileType(FileType.DELIMITED)
                 .filePath("/path/older.csv")
                 .instrumentId("OLDER")
@@ -148,7 +147,7 @@ class JdbcStatementRepositoryTest {
                 .build();
 
         Statement newer = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(2L)
                 .fileType(FileType.DELIMITED)
                 .filePath("/path/newer.csv")
                 .instrumentId("NEWER")

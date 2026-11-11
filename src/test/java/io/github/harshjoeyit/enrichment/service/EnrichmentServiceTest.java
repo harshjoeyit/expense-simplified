@@ -20,7 +20,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,7 +45,7 @@ class EnrichmentServiceTest {
         EmailEnrichmentConfig props = new EmailEnrichmentConfig(false, null, null, Collections.emptyList());
         EnrichmentService service = new EnrichmentService(props, emailReader, matcher, itemRepository, transactionRepository);
 
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         CompletableFuture<Void> future = service.enrichStatementAsync(stmtId);
         future.join();
 
@@ -62,8 +61,8 @@ class EnrichmentServiceTest {
         EmailEnrichmentConfig props = new EmailEnrichmentConfig(true, null, null, List.of(account));
         EnrichmentService service = new EnrichmentService(props, emailReader, matcher, itemRepository, transactionRepository);
 
-        UUID stmtId = UUID.randomUUID();
-        UUID txnId = UUID.randomUUID();
+        Long stmtId = 1L;
+        Long txnId = 10L;
         LocalDateTime now = LocalDateTime.now();
 
         transactionRepository.saveTransaction(NormalizedTransaction.builder()
@@ -107,9 +106,9 @@ class EnrichmentServiceTest {
         emailReader.throwException = true;
         EnrichmentService service = new EnrichmentService(props, emailReader, matcher, itemRepository, transactionRepository);
 
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         transactionRepository.saveTransaction(NormalizedTransaction.builder()
-                .id(UUID.randomUUID())
+                .id(10L)
                 .statementId(stmtId)
                 .amount(100.0)
                 .direction(TxnDirection.DEBIT)
@@ -135,10 +134,10 @@ class EnrichmentServiceTest {
                 props, emailReader, matcher, itemRepository, transactionRepository, 5, 3
         );
 
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
         LocalDate txnDate = LocalDate.of(2026, 10, 15);
         transactionRepository.saveTransaction(NormalizedTransaction.builder()
-                .id(UUID.randomUUID())
+                .id(10L)
                 .statementId(stmtId)
                 .amount(100.0)
                 .direction(TxnDirection.DEBIT)

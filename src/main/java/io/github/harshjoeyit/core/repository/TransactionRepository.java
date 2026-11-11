@@ -5,13 +5,12 @@ import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 public interface TransactionRepository {
-    Optional<NormalizedTransaction> findById(UUID id);
-    List<NormalizedTransaction> findByStatementId(UUID statementId);
-    List<NormalizedTransaction> findPendingReviewTransactionsByStatementId(UUID statementId);
-    List<NormalizedTransaction> findReviewedTransactionsByStatementId(UUID statementId);
+    Optional<NormalizedTransaction> findById(Long id);
+    List<NormalizedTransaction> findByStatementId(Long statementId);
+    List<NormalizedTransaction> findPendingReviewTransactionsByStatementId(Long statementId);
+    List<NormalizedTransaction> findReviewedTransactionsByStatementId(Long statementId);
     /**
      * Finds transactions within the specified date range.
      * @param start start of range (inclusive)

@@ -2,7 +2,7 @@
 -- (e.g. Swiggy Food dishes, Amazon products, Flipkart items)
 CREATE TABLE IF NOT EXISTS transaction_items (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    transaction_id    TEXT NOT NULL,
+    transaction_id    INTEGER NOT NULL,
     item_name         TEXT NOT NULL,
     quantity          INTEGER NOT NULL DEFAULT 1,
     unit_price        REAL,

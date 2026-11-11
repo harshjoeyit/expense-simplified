@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,7 +23,7 @@ class InMemoryStatementRepositoryTest {
 
     @Test
     void saveAndFindById_returnsSavedStatement() {
-        UUID statementId = UUID.randomUUID();
+        Long statementId = 1L;
         Statement statement = Statement.builder()
                 .id(statementId)
                 .fileType(FileType.DELIMITED)
@@ -45,19 +44,19 @@ class InMemoryStatementRepositoryTest {
         LocalDateTime now = LocalDateTime.now();
 
         Statement older = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(1L)
                 .instrumentId("OLDER")
                 .createdAt(now.minusHours(2))
                 .build();
 
         Statement newer = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(2L)
                 .instrumentId("NEWER")
                 .createdAt(now)
                 .build();
 
         Statement oldest = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(3L)
                 .instrumentId("OLDEST")
                 .createdAt(now.minusDays(1))
                 .build();
@@ -76,12 +75,12 @@ class InMemoryStatementRepositoryTest {
         LocalDateTime now = LocalDateTime.now();
 
         Statement older = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(1L)
                 .createdAt(now.minusHours(1))
                 .build();
 
         Statement newer = Statement.builder()
-                .id(UUID.randomUUID())
+                .id(2L)
                 .createdAt(now)
                 .build();
 

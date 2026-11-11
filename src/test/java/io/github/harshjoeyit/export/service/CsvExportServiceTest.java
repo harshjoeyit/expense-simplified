@@ -39,7 +39,7 @@ class CsvExportServiceTest {
     @TempDir
     Path tempDir;
 
-    private UUID statementId;
+    private Long statementId;
 
     @BeforeEach
     void setUp() {
@@ -116,7 +116,7 @@ class CsvExportServiceTest {
         exportConfig = new ExportConfig(tempDir.toString(), profiles);
         exportService = new CsvExportService(exportConfig, statementRepository, transactionRepository);
 
-        statementId = UUID.randomUUID();
+        statementId = 1L;
         statementRepository.saveStatement(Statement.builder().id(statementId).build());
     }
 
@@ -236,7 +236,7 @@ class CsvExportServiceTest {
     @Test
     void shouldFilterTransactionsByDateRangeAcrossStatements() throws IOException {
         // Given: 2 statements with transactions on different dates
-        UUID stmt2 = UUID.randomUUID();
+        Long stmt2 = 2L;
         statementRepository.saveStatement(Statement.builder().id(stmt2).build());
 
         NormalizedTransaction tInOct = createTxn(statementId, TxnType.PURCHASE, TxnCategory.FOOD, 150.0,
@@ -326,7 +326,6 @@ class CsvExportServiceTest {
     void shouldExportMyShareInsteadOfTotalAmountWhenTransactionIsSplit() throws IOException {
         // Given: Transaction with total amount 1000.0, but user's split share is 400.0
         NormalizedTransaction splitTxn = NormalizedTransaction.builder()
-                .id(UUID.randomUUID())
                 .statementId(statementId)
                 .type(TxnType.PURCHASE)
                 .category(TxnCategory.FOOD)
@@ -372,7 +371,6 @@ class CsvExportServiceTest {
         CsvExportService svc = new CsvExportService(cfg, statementRepository, transactionRepository);
 
         NormalizedTransaction splitTxn = NormalizedTransaction.builder()
-                .id(UUID.randomUUID())
                 .statementId(statementId)
                 .type(TxnType.PURCHASE)
                 .category(TxnCategory.FOOD)
@@ -410,7 +408,6 @@ class CsvExportServiceTest {
         CsvExportService svc = new CsvExportService(cfg, statementRepository, transactionRepository);
 
         NormalizedTransaction txn = NormalizedTransaction.builder()
-                .id(UUID.randomUUID())
                 .statementId(statementId)
                 .type(TxnType.PURCHASE)
                 .amount(100.0)
@@ -532,12 +529,11 @@ class CsvExportServiceTest {
         assertThat(result.excludedTxnsCount()).isEqualTo(1);
     }
 
-    private NormalizedTransaction createTxn(UUID stmtId, TxnType type, TxnCategory category, double amount,
+    private NormalizedTransaction createTxn(Long stmtId, TxnType type, TxnCategory category, double amount,
                                            TxnDirection dir, LocalDateTime datetime, String counterparty,
                                            String counterpartyId, String userComment, String reviewRemarks,
                                            TxnReviewStatus reviewStatus) {
         return NormalizedTransaction.builder()
-                .id(UUID.randomUUID())
                 .statementId(stmtId)
                 .type(type)
                 .category(category)

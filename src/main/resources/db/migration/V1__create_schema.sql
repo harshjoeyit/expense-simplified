@@ -1,6 +1,6 @@
 -- 1. Statements
 CREATE TABLE IF NOT EXISTS statements (
-    id            TEXT PRIMARY KEY,
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
     file_type     TEXT NOT NULL,
     file_path     TEXT NOT NULL,
     instrument_id TEXT NOT NULL,
@@ -11,9 +11,9 @@ CREATE TABLE IF NOT EXISTS statements (
 
 -- 2. Transactions
 CREATE TABLE IF NOT EXISTS transactions (
-    id                TEXT PRIMARY KEY,
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
     instrument_id     TEXT NOT NULL,
-    statement_id      TEXT NOT NULL,
+    statement_id      INTEGER NOT NULL,
     datetime          TEXT NOT NULL,
     value_datetime    TEXT,
     amount            REAL NOT NULL,
@@ -41,9 +41,9 @@ CREATE INDEX IF NOT EXISTS idx_transactions_datetime ON transactions(datetime);
 
 -- 3. Transaction Splits
 CREATE TABLE IF NOT EXISTS transaction_splits (
-    id             TEXT PRIMARY KEY,
-    transaction_id TEXT NOT NULL,
-    friend_id      TEXT NOT NULL,
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    transaction_id INTEGER NOT NULL,
+    friend_id      INTEGER NOT NULL,
     friend_name    TEXT NOT NULL,
     amount         REAL NOT NULL,
     strategy       TEXT NOT NULL,

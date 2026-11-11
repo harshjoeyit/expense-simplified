@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,7 +31,7 @@ class TransactionReceiptMatcherTest {
     @Test
     @DisplayName("Exact amount and counterparty within date window matches transaction")
     void match_exactAmountAndPlatform_matches() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime txnTime = LocalDateTime.of(2026, 10, 15, 14, 0);
 
         NormalizedTransaction txn = NormalizedTransaction.builder()
@@ -55,7 +54,7 @@ class TransactionReceiptMatcherTest {
                 ))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
 
         assertThat(matched).containsOnlyKeys(txnId);
         List<TransactionItem> items = matched.get(txnId);
@@ -69,7 +68,7 @@ class TransactionReceiptMatcherTest {
     @Test
     @DisplayName("Amount mismatch prevents matching")
     void match_amountMismatch_doesNotMatch() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
                 .amount(320.0)
@@ -85,15 +84,15 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Burger").totalPrice(350.0).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).isEmpty();
     }
 
     @Test
     @DisplayName("1-to-1 Invariant: Two identical txns with one receipt matches only one")
     void match_identicalTxns_matchesOnlyOneReceipt() {
-        UUID txn1 = UUID.randomUUID();
-        UUID txn2 = UUID.randomUUID();
+        Long txn1 = 1L;
+        Long txn2 = 2L;
         LocalDateTime now = LocalDateTime.of(2026, 10, 15, 14, 0);
 
         NormalizedTransaction t1 = NormalizedTransaction.builder()
@@ -120,7 +119,7 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Meal 1").totalPrice(320.0).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(t1, t2), List.of(r1));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(t1, t2), List.of(r1));
 
         assertThat(matched).hasSize(1);
         assertThat(matched).containsKey(txn1);
@@ -130,7 +129,7 @@ class TransactionReceiptMatcherTest {
     @Test
     @DisplayName("Credits are not matched with purchase receipts")
     void match_creditDirection_notMatched() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
                 .amount(320.0)
@@ -146,14 +145,14 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Burger").totalPrice(320.0).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).isEmpty();
     }
 
     @Test
     @DisplayName("Instamart transaction counterparty matches SWIGGY platform receipt")
     void match_instamartTransaction_matchesSwiggyPlatformReceipt() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime txnTime = LocalDateTime.of(2026, 10, 15, 14, 0);
 
         NormalizedTransaction txn = NormalizedTransaction.builder()
@@ -176,7 +175,7 @@ class TransactionReceiptMatcherTest {
                 ))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).containsOnlyKeys(txnId);
         assertThat(matched.get(txnId).get(0).outletName()).isEqualTo("Instamart");
         assertThat(matched.get(txnId).get(0).platform()).isEqualTo("SWIGGY");
@@ -185,7 +184,7 @@ class TransactionReceiptMatcherTest {
     @Test
     @DisplayName("Amount difference within 0.1 threshold matches transaction")
     void match_amountDifferenceWithinThreshold_matches() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime now = LocalDateTime.now();
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
@@ -203,14 +202,14 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Meal").totalPrice(320.08).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).containsOnlyKeys(txnId);
     }
 
     @Test
     @DisplayName("Amount difference exceeding 0.1 threshold does not match")
     void match_amountDifferenceExceedingThreshold_doesNotMatch() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime now = LocalDateTime.now();
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
@@ -228,7 +227,7 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Meal").totalPrice(320.15).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).isEmpty();
     }
 
@@ -239,7 +238,7 @@ class TransactionReceiptMatcherTest {
                 Map.of("ZEPTO", List.of("ZEPTO", "KIRANAKART"))
         );
 
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime now = LocalDateTime.now();
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
@@ -257,7 +256,7 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Chips").totalPrice(150.0).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = customMatcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = customMatcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).containsOnlyKeys(txnId);
         assertThat(matched.get(txnId).get(0).platform()).isEqualTo("ZEPTO");
     }
@@ -265,7 +264,7 @@ class TransactionReceiptMatcherTest {
     @Test
     @DisplayName("Unconfigured platform falls back to matching its own platform name")
     void match_unmappedPlatform_fallsBackToPlatformName() {
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime now = LocalDateTime.now();
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
@@ -282,7 +281,7 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Shirt").totalPrice(500.0).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).containsOnlyKeys(txnId);
     }
 
@@ -294,7 +293,7 @@ class TransactionReceiptMatcherTest {
                 0.1, 5, 2, new ConfigPlatformAliasProvider()
         );
 
-        UUID txnId = UUID.randomUUID();
+        Long txnId = 1L;
         LocalDateTime txnTime = LocalDateTime.of(2026, 10, 15, 14, 0);
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .id(txnId)
@@ -312,11 +311,11 @@ class TransactionReceiptMatcherTest {
                 .items(List.of(OrderReceiptItem.builder().itemName("Biryani").totalPrice(300.0).build()))
                 .build();
 
-        Map<UUID, List<TransactionItem>> matched = windowMatcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> matched = windowMatcher.match(List.of(txn), List.of(receipt));
         assertThat(matched).containsOnlyKeys(txnId);
 
         // Verify that default matcher (2 days window) rejects 4 days prior
-        Map<UUID, List<TransactionItem>> defaultMatched = matcher.match(List.of(txn), List.of(receipt));
+        Map<Long, List<TransactionItem>> defaultMatched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(defaultMatched).isEmpty();
     }
 }

@@ -12,7 +12,6 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Slf4j
 @Repository
@@ -22,8 +21,8 @@ public class JdbcSplitRepository implements SplitRepository {
     private final JdbcClient jdbcClient;
 
     private static final RowMapper<TransactionSplit> ROW_MAPPER = (rs, rowNum) -> TransactionSplit.builder()
-            .id(UUID.fromString(rs.getString("id")))
-            .transactionId(UUID.fromString(rs.getString("transaction_id")))
+            .id(rs.getLong("id"))
+            .transactionId(rs.getLong("transaction_id"))
             .friendId(rs.getInt("friend_id"))
             .friendName(rs.getString("friend_name"))
             .amount(rs.getDouble("amount"))
@@ -38,23 +37,23 @@ public class JdbcSplitRepository implements SplitRepository {
     }
 
     @Override
-    public Optional<TransactionSplit> findById(UUID id) {
+    public Optional<TransactionSplit> findById(Long id) {
         if (id == null) {
             return Optional.empty();
         }
         return jdbcClient.sql("SELECT * FROM transaction_splits WHERE id = :id")
-                .param("id", id.toString())
+                .param("id", id)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
     @Override
-    public List<TransactionSplit> findSplitsByTxnId(UUID txnId) {
+    public List<TransactionSplit> findSplitsByTxnId(Long txnId) {
         if (txnId == null) {
             return List.of();
         }
         return jdbcClient.sql("SELECT * FROM transaction_splits WHERE transaction_id = :txnId ORDER BY created_at ASC")
-                .param("txnId", txnId.toString())
+                .param("txnId", txnId)
                 .query(ROW_MAPPER)
                 .list();
     }
@@ -90,61 +89,97 @@ public class JdbcSplitRepository implements SplitRepository {
     }
 
     @Override
-    public void deleteSplitsByTxnId(UUID txnId) {
+    public void deleteSplitsByTxnId(Long txnId) {
         if (txnId == null) {
             log.warn("Failed to delete splits. Expected txnId to be non-null");
             return;
         }
         jdbcClient.sql("DELETE FROM transaction_splits WHERE transaction_id = :txnId")
-                .param("txnId", txnId.toString())
+                .param("txnId", txnId)
                 .update();
         log.debug("Deleted splits for txnId: {}", txnId);
     }
 
     @Override
-    public void saveSplit(TransactionSplit split) {
-        if (split == null || split.id() == null) {
-            log.warn("Failed to save. Invalid split: {}. Expected non-null split and ID", split);
-            return;
+    public TransactionSplit saveSplit(TransactionSplit split) {
+        if (split == null) {
+            log.warn("Failed to save null split");
+            return null;
         }
-
-        // Note: transaction_id, friend_id, friend_name, and created_at are immutable once created.
-        // A split line is strictly bound to (transaction, friend). Only calculation and status fields
-        // (amount, strategy, status, updated_at) can be updated.
-        // Modifying participants requires deleting and recreating splits (as handled in SplitService.split()).
-        String sql = """
-                INSERT INTO transaction_splits (
-                    id, transaction_id, friend_id, friend_name, amount, strategy, status, created_at, updated_at
-                ) VALUES (
-                    :id, :transactionId, :friendId, :friendName, :amount, :strategy, :status, :createdAt, :updatedAt
-                )
-                ON CONFLICT(id) DO UPDATE SET
-                    amount      = excluded.amount,
-                    strategy    = excluded.strategy,
-                    status      = excluded.status,
-                    updated_at  = excluded.updated_at
-                """;
 
         LocalDateTime createdAt = split.createdAt() != null ? split.createdAt() : LocalDateTime.now();
         LocalDateTime updatedAt = split.updatedAt() != null ? split.updatedAt() : LocalDateTime.now();
 
-        jdbcClient.sql(sql)
-                .param("id", split.id().toString())
-                .param("transactionId", split.transactionId().toString())
-                .param("friendId", split.friendId())
-                .param("friendName", split.friendName())
-                .param("amount", split.amount())
-                .param("strategy", split.strategy().name())
-                .param("status", split.status().name())
-                .param("createdAt", createdAt.toString())
-                .param("updatedAt", updatedAt.toString())
-                .update();
+        if (split.id() == null) {
+            String sql = """
+                    INSERT INTO transaction_splits (
+                        transaction_id, friend_id, friend_name, amount, strategy, status, created_at, updated_at
+                    ) VALUES (
+                        :transactionId, :friendId, :friendName, :amount, :strategy, :status, :createdAt, :updatedAt
+                    ) RETURNING id
+                    """;
 
-        log.debug("Saved split: {}", split.id());
+            Long generatedId = jdbcClient.sql(sql)
+                    .param("transactionId", split.transactionId())
+                    .param("friendId", split.friendId())
+                    .param("friendName", split.friendName())
+                    .param("amount", split.amount())
+                    .param("strategy", split.strategy().name())
+                    .param("status", split.status().name())
+                    .param("createdAt", createdAt.toString())
+                    .param("updatedAt", updatedAt.toString())
+                    .query(Long.class)
+                    .single();
+
+            log.debug("Inserted split: {}", generatedId);
+            return TransactionSplit.builder()
+                    .id(generatedId)
+                    .transactionId(split.transactionId())
+                    .friendId(split.friendId())
+                    .friendName(split.friendName())
+                    .amount(split.amount())
+                    .strategy(split.strategy())
+                    .status(split.status())
+                    .createdAt(createdAt)
+                    .updatedAt(updatedAt)
+                    .build();
+        } else {
+            // Note: transaction_id, friend_id, friend_name, and created_at are immutable once created.
+            // A split line is strictly bound to (transaction, friend). Only calculation and status fields
+            // (amount, strategy, status, updated_at) can be updated.
+            // Modifying participants requires deleting and recreating splits (as handled in SplitService.split()).
+            String sql = """
+                    INSERT INTO transaction_splits (
+                        id, transaction_id, friend_id, friend_name, amount, strategy, status, created_at, updated_at
+                    ) VALUES (
+                        :id, :transactionId, :friendId, :friendName, :amount, :strategy, :status, :createdAt, :updatedAt
+                    )
+                    ON CONFLICT(id) DO UPDATE SET
+                        amount      = excluded.amount,
+                        strategy    = excluded.strategy,
+                        status      = excluded.status,
+                        updated_at  = excluded.updated_at
+                    """;
+
+            jdbcClient.sql(sql)
+                    .param("id", split.id())
+                    .param("transactionId", split.transactionId())
+                    .param("friendId", split.friendId())
+                    .param("friendName", split.friendName())
+                    .param("amount", split.amount())
+                    .param("strategy", split.strategy().name())
+                    .param("status", split.status().name())
+                    .param("createdAt", createdAt.toString())
+                    .param("updatedAt", updatedAt.toString())
+                    .update();
+
+            log.debug("Saved split: {}", split.id());
+            return split;
+        }
     }
 
     @Override
-    public void markAsPosted(UUID splitId) {
+    public void markAsPosted(Long splitId) {
         if (splitId == null) {
             log.warn("Cannot mark null splitId as posted");
             return;
@@ -159,7 +194,7 @@ public class JdbcSplitRepository implements SplitRepository {
         int rowsUpdated = jdbcClient.sql(sql)
                 .param("status", SplitStatus.POSTED.name())
                 .param("updatedAt", LocalDateTime.now().toString())
-                .param("id", splitId.toString())
+                .param("id", splitId)
                 .update();
 
         if (rowsUpdated == 0) {

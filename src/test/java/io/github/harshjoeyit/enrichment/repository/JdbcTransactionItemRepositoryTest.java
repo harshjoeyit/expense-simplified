@@ -21,7 +21,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,15 +46,15 @@ class JdbcTransactionItemRepositoryTest {
     @Autowired
     private org.springframework.jdbc.core.simple.JdbcClient jdbcClient;
 
-    private UUID statementId;
-    private UUID transactionId1;
-    private UUID transactionId2;
+    private Long statementId;
+    private Long transactionId1;
+    private Long transactionId2;
 
     @BeforeEach
     void setUp() {
         jdbcClient.sql("DELETE FROM transaction_items").update();
 
-        statementId = UUID.randomUUID();
+        statementId = 1L;
         statementRepository.saveStatement(new Statement(
                 statementId,
                 FileType.DELIMITED,
@@ -66,7 +65,7 @@ class JdbcTransactionItemRepositoryTest {
                 LocalDateTime.now()
         ));
 
-        transactionId1 = UUID.randomUUID();
+        transactionId1 = 1L;
         transactionRepository.saveTransaction(NormalizedTransaction.builder()
                 .id(transactionId1)
                 .statementId(statementId)
@@ -80,7 +79,7 @@ class JdbcTransactionItemRepositoryTest {
                 .rawTxn("raw1")
                 .build());
 
-        transactionId2 = UUID.randomUUID();
+        transactionId2 = 2L;
         transactionRepository.saveTransaction(NormalizedTransaction.builder()
                 .id(transactionId2)
                 .statementId(statementId)
@@ -165,7 +164,7 @@ class JdbcTransactionItemRepositoryTest {
         itemRepository.save(TransactionItem.builder().transactionId(transactionId1).itemName("Dish 1").totalPrice(100.0).build());
         itemRepository.save(TransactionItem.builder().transactionId(transactionId2).itemName("Dish 2").totalPrice(200.0).build());
 
-        Map<UUID, List<TransactionItem>> result = itemRepository.findByTransactionIds(List.of(transactionId1, transactionId2));
+        Map<Long, List<TransactionItem>> result = itemRepository.findByTransactionIds(List.of(transactionId1, transactionId2));
 
         assertThat(result).containsOnlyKeys(transactionId1, transactionId2);
         assertThat(result.get(transactionId1)).hasSize(1);

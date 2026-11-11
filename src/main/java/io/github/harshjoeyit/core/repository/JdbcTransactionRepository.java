@@ -32,8 +32,8 @@ public class JdbcTransactionRepository implements TransactionRepository {
         String myShareStr = rs.getString("my_share");
 
         return NormalizedTransaction.builder()
-                .id(UUID.fromString(rs.getString("id")))
-                .statementId(UUID.fromString(rs.getString("statement_id")))
+                .id(rs.getLong("id"))
+                .statementId(rs.getLong("statement_id"))
                 .instrumentId(rs.getString("instrument_id"))
                 .datetime(LocalDateTime.parse(rs.getString("datetime")))
                 .valueDatetime(valueDatetimeStr != null ? LocalDateTime.parse(valueDatetimeStr) : null)
@@ -61,34 +61,40 @@ public class JdbcTransactionRepository implements TransactionRepository {
     }
 
     @Override
-    public Optional<NormalizedTransaction> findById(UUID id) {
+    public Optional<NormalizedTransaction> findById(Long id) {
         if (id == null) {
             return Optional.empty();
         }
         return jdbcClient.sql("SELECT * FROM transactions WHERE id = :id")
-                .param("id", id.toString())
+                .param("id", id)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
     @Override
-    public List<NormalizedTransaction> findByStatementId(UUID statementId) {
-        return jdbcClient.sql("SELECT * FROM transactions WHERE statement_id = :statementId ORDER BY datetime ASC")
-                .param("statementId", statementId.toString())
+    public List<NormalizedTransaction> findByStatementId(Long statementId) {
+        if (statementId == null) {
+            return List.of();
+        }
+        return jdbcClient.sql("SELECT * FROM transactions WHERE statement_id = :statementId ORDER BY datetime ASC, id ASC")
+                .param("statementId", statementId)
                 .query(ROW_MAPPER)
                 .list();
     }
 
     @Override
-    public List<NormalizedTransaction> findPendingReviewTransactionsByStatementId(UUID statementId) {
+    public List<NormalizedTransaction> findPendingReviewTransactionsByStatementId(Long statementId) {
+        if (statementId == null) {
+            return List.of();
+        }
         List<NormalizedTransaction> pending = jdbcClient
                 .sql("""
                         SELECT * FROM transactions 
                         WHERE statement_id = :statementId 
                         AND review_status = :pendingStatus 
-                        ORDER BY datetime ASC
+                        ORDER BY datetime ASC, id ASC
                         """)
-                .param("statementId", statementId.toString())
+                .param("statementId", statementId)
                 .param("pendingStatus", TxnReviewStatus.PENDING.name())
                 .query(ROW_MAPPER)
                 .list();
@@ -99,15 +105,18 @@ public class JdbcTransactionRepository implements TransactionRepository {
     }
 
     @Override
-    public List<NormalizedTransaction> findReviewedTransactionsByStatementId(UUID statementId) {
+    public List<NormalizedTransaction> findReviewedTransactionsByStatementId(Long statementId) {
+        if (statementId == null) {
+            return List.of();
+        }
         List<NormalizedTransaction> reviewed = jdbcClient
                 .sql("""
                         SELECT * FROM transactions
                         WHERE statement_id = :statementId
                         AND review_status IN (:reviewedStatus)
-                        ORDER BY datetime ASC
+                        ORDER BY datetime ASC, id ASC
                         """)
-                .param("statementId", statementId.toString())
+                .param("statementId", statementId)
                 .param("reviewedStatus", List.of(TxnReviewStatus.MANUAL_REVIEWED.name(), TxnReviewStatus.AUTO_REVIEWED.name()))
                 .query(ROW_MAPPER)
                 .list();
@@ -129,7 +138,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
                 .sql("""
                         SELECT * FROM transactions
                         WHERE datetime >= :start AND datetime < :end
-                        ORDER BY datetime ASC
+                        ORDER BY datetime ASC, id ASC
                         """)
                 .param("start", start.toString())
                 .param("end", end.toString())
@@ -139,8 +148,8 @@ public class JdbcTransactionRepository implements TransactionRepository {
 
     @Override
     public void saveTransaction(NormalizedTransaction transaction) {
-        if (transaction == null || transaction.getId() == null) {
-            log.warn("Cannot save a null or save transaction without Id");
+        if (transaction == null) {
+            log.warn("Cannot save a null transaction");
             return;
         }
 
@@ -150,64 +159,109 @@ public class JdbcTransactionRepository implements TransactionRepository {
         }
         transaction.setUpdatedAt(now);
 
-        /**
-         * Facts parsed from the bank/card statement (statement_id, instrument_id,
-         * datetime, value_datetime, amount, direction, bank_reference, raw_txn, created_at)
-         * are intentionally immutable and excluded from updates.
-         * Only user reviews, categorization, counterparty enrichments, and split shares can be mutated
-         */
-        String sql = """
-                INSERT INTO transactions (
-                    id, instrument_id, statement_id, datetime, value_datetime,
-                    amount, my_share, direction, type, mode,
-                    category, counterparty, counterparty_id, counterparty_type,
-                    user_comment, bank_reference, review_status, review_remarks,
-                    raw_txn, created_at, updated_at
-                ) VALUES (
-                    :id, :instrumentId, :statementId, :datetime, :valueDatetime,
-                    :amount, :myShare, :direction, :type, :mode,
-                    :category, :counterparty, :counterpartyId, :counterpartyType,
-                    :userComment, :bankReference, :reviewStatus, :reviewRemarks,
-                    :rawTxn, :createdAt, :updatedAt
-                )
-                ON CONFLICT(id) DO UPDATE SET
-                    type              = excluded.type,
-                    mode              = excluded.mode,
-                    category          = excluded.category,
-                    counterparty      = excluded.counterparty,
-                    counterparty_id   = excluded.counterparty_id,
-                    counterparty_type = excluded.counterparty_type,
-                    user_comment      = excluded.user_comment,
-                    review_status     = excluded.review_status,
-                    review_remarks    = excluded.review_remarks,
-                    my_share          = excluded.my_share,
-                    updated_at        = excluded.updated_at
-                """;
+        if (transaction.getId() == null) {
+            String insertSql = """
+                    INSERT INTO transactions (
+                        instrument_id, statement_id, datetime, value_datetime,
+                        amount, my_share, direction, type, mode,
+                        category, counterparty, counterparty_id, counterparty_type,
+                        user_comment, bank_reference, review_status, review_remarks,
+                        raw_txn, created_at, updated_at
+                    ) VALUES (
+                        :instrumentId, :statementId, :datetime, :valueDatetime,
+                        :amount, :myShare, :direction, :type, :mode,
+                        :category, :counterparty, :counterpartyId, :counterpartyType,
+                        :userComment, :bankReference, :reviewStatus, :reviewRemarks,
+                        :rawTxn, :createdAt, :updatedAt
+                    ) RETURNING id
+                    """;
 
-        jdbcClient.sql(sql)
-                .param("id", transaction.getId().toString())
-                .param("instrumentId", transaction.getInstrumentId())
-                .param("statementId", transaction.getStatementId() != null ? transaction.getStatementId().toString() : null)
-                .param("datetime", transaction.getDatetime().toString())
-                .param("valueDatetime", transaction.getValueDatetime() != null ? transaction.getValueDatetime().toString() : null)
-                .param("amount", transaction.getAmount())
-                .param("myShare", transaction.getMyShare())
-                .param("direction", transaction.getDirection() != null ? transaction.getDirection().name() : null)
-                .param("type", transaction.getType() != null ? transaction.getType().name() : null)
-                .param("mode", transaction.getMode() != null ? transaction.getMode().name() : null)
-                .param("category", transaction.getCategory() != null ? transaction.getCategory().name() : null)
-                .param("counterparty", transaction.getCounterparty())
-                .param("counterpartyId", transaction.getCounterpartyId())
-                .param("counterpartyType", transaction.getCounterpartyType() != null ? transaction.getCounterpartyType().name() : null)
-                .param("userComment", transaction.getUserComment())
-                .param("bankReference", transaction.getBankReference())
-                .param("reviewStatus", transaction.getReviewStatus() != null ? transaction.getReviewStatus().name() : null)
-                .param("reviewRemarks", transaction.getReviewRemarks())
-                .param("rawTxn", transaction.getRawTxn() != null ? transaction.getRawTxn() : "")
-                .param("createdAt", transaction.getCreatedAt().toString())
-                .param("updatedAt", transaction.getUpdatedAt().toString())
-                .update();
+            Long generatedId = jdbcClient.sql(insertSql)
+                    .param("instrumentId", transaction.getInstrumentId())
+                    .param("statementId", transaction.getStatementId())
+                    .param("datetime", transaction.getDatetime().toString())
+                    .param("valueDatetime", transaction.getValueDatetime() != null ? transaction.getValueDatetime().toString() : null)
+                    .param("amount", transaction.getAmount())
+                    .param("myShare", transaction.getMyShare())
+                    .param("direction", transaction.getDirection() != null ? transaction.getDirection().name() : null)
+                    .param("type", transaction.getType() != null ? transaction.getType().name() : null)
+                    .param("mode", transaction.getMode() != null ? transaction.getMode().name() : null)
+                    .param("category", transaction.getCategory() != null ? transaction.getCategory().name() : null)
+                    .param("counterparty", transaction.getCounterparty())
+                    .param("counterpartyId", transaction.getCounterpartyId())
+                    .param("counterpartyType", transaction.getCounterpartyType() != null ? transaction.getCounterpartyType().name() : null)
+                    .param("userComment", transaction.getUserComment())
+                    .param("bankReference", transaction.getBankReference())
+                    .param("reviewStatus", transaction.getReviewStatus() != null ? transaction.getReviewStatus().name() : null)
+                    .param("reviewRemarks", transaction.getReviewRemarks())
+                    .param("rawTxn", transaction.getRawTxn() != null ? transaction.getRawTxn() : "")
+                    .param("createdAt", transaction.getCreatedAt().toString())
+                    .param("updatedAt", transaction.getUpdatedAt().toString())
+                    .query(Long.class)
+                    .single();
 
-        log.debug("saved transaction: {}", transaction.getId());
+            transaction.setId(generatedId);
+            log.debug("inserted new transaction: {}", generatedId);
+        } else {
+            /**
+             * Facts parsed from the bank/card statement (statement_id, instrument_id,
+             * datetime, value_datetime, amount, direction, bank_reference, raw_txn, created_at)
+             * are intentionally immutable and excluded from updates.
+             * Only user reviews, categorization, counterparty enrichments, and split shares can be mutated
+             */
+            String sql = """
+                    INSERT INTO transactions (
+                        id, instrument_id, statement_id, datetime, value_datetime,
+                        amount, my_share, direction, type, mode,
+                        category, counterparty, counterparty_id, counterparty_type,
+                        user_comment, bank_reference, review_status, review_remarks,
+                        raw_txn, created_at, updated_at
+                    ) VALUES (
+                        :id, :instrumentId, :statementId, :datetime, :valueDatetime,
+                        :amount, :myShare, :direction, :type, :mode,
+                        :category, :counterparty, :counterpartyId, :counterpartyType,
+                        :userComment, :bankReference, :reviewStatus, :reviewRemarks,
+                        :rawTxn, :createdAt, :updatedAt
+                    )
+                    ON CONFLICT(id) DO UPDATE SET
+                        type              = excluded.type,
+                        mode              = excluded.mode,
+                        category          = excluded.category,
+                        counterparty      = excluded.counterparty,
+                        counterparty_id   = excluded.counterparty_id,
+                        counterparty_type = excluded.counterparty_type,
+                        user_comment      = excluded.user_comment,
+                        review_status     = excluded.review_status,
+                        review_remarks    = excluded.review_remarks,
+                        my_share          = excluded.my_share,
+                        updated_at        = excluded.updated_at
+                    """;
+
+            jdbcClient.sql(sql)
+                    .param("id", transaction.getId())
+                    .param("instrumentId", transaction.getInstrumentId())
+                    .param("statementId", transaction.getStatementId())
+                    .param("datetime", transaction.getDatetime().toString())
+                    .param("valueDatetime", transaction.getValueDatetime() != null ? transaction.getValueDatetime().toString() : null)
+                    .param("amount", transaction.getAmount())
+                    .param("myShare", transaction.getMyShare())
+                    .param("direction", transaction.getDirection() != null ? transaction.getDirection().name() : null)
+                    .param("type", transaction.getType() != null ? transaction.getType().name() : null)
+                    .param("mode", transaction.getMode() != null ? transaction.getMode().name() : null)
+                    .param("category", transaction.getCategory() != null ? transaction.getCategory().name() : null)
+                    .param("counterparty", transaction.getCounterparty())
+                    .param("counterpartyId", transaction.getCounterpartyId())
+                    .param("counterpartyType", transaction.getCounterpartyType() != null ? transaction.getCounterpartyType().name() : null)
+                    .param("userComment", transaction.getUserComment())
+                    .param("bankReference", transaction.getBankReference())
+                    .param("reviewStatus", transaction.getReviewStatus() != null ? transaction.getReviewStatus().name() : null)
+                    .param("reviewRemarks", transaction.getReviewRemarks())
+                    .param("rawTxn", transaction.getRawTxn() != null ? transaction.getRawTxn() : "")
+                    .param("createdAt", transaction.getCreatedAt().toString())
+                    .param("updatedAt", transaction.getUpdatedAt().toString())
+                    .update();
+
+            log.debug("saved transaction: {}", transaction.getId());
+        }
     }
 }

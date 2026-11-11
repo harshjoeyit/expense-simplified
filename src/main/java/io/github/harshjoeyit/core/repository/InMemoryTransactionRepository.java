@@ -9,16 +9,18 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Repository
 @ConditionalOnProperty(name = "app.persistence", havingValue = "in-memory")
 public class InMemoryTransactionRepository implements TransactionRepository {
 
-    private final Map<UUID, NormalizedTransaction> transactions = new ConcurrentHashMap<>();
+    private final Map<Long, NormalizedTransaction> transactions = new ConcurrentHashMap<>();
+    private final AtomicLong idSequence = new AtomicLong(0);
 
     @Override
-    public Optional<NormalizedTransaction> findById(UUID id) {
+    public Optional<NormalizedTransaction> findById(Long id) {
         if (id == null) {
             return Optional.empty();
         }
@@ -26,7 +28,7 @@ public class InMemoryTransactionRepository implements TransactionRepository {
     }
 
     @Override
-    public List<NormalizedTransaction> findByStatementId(UUID statementId) {
+    public List<NormalizedTransaction> findByStatementId(Long statementId) {
         return transactions.values()
                 .stream()
                 .filter(transaction -> Objects.equals(transaction.getStatementId(), statementId))
@@ -34,7 +36,7 @@ public class InMemoryTransactionRepository implements TransactionRepository {
     }
 
     @Override
-    public List<NormalizedTransaction> findPendingReviewTransactionsByStatementId(UUID statementId) {
+    public List<NormalizedTransaction> findPendingReviewTransactionsByStatementId(Long statementId) {
         List<NormalizedTransaction> pending = transactions.values()
                 .stream()
                 .filter(transaction -> Objects.equals(transaction.getStatementId(), statementId)
@@ -48,7 +50,7 @@ public class InMemoryTransactionRepository implements TransactionRepository {
     }
 
     @Override
-    public List<NormalizedTransaction> findReviewedTransactionsByStatementId(UUID statementId) {
+    public List<NormalizedTransaction> findReviewedTransactionsByStatementId(Long statementId) {
         List<NormalizedTransaction> pending = transactions.values()
                 .stream()
                 .filter(transaction -> Objects.equals(transaction.getStatementId(), statementId)
@@ -78,9 +80,13 @@ public class InMemoryTransactionRepository implements TransactionRepository {
 
     @Override
     public void saveTransaction(NormalizedTransaction transaction) {
-        if (transaction == null || transaction.getId() == null) {
-            log.warn("Cannot save a null or save transaction without Id");
+        if (transaction == null) {
+            log.warn("Cannot save a null transaction");
             return;
+        }
+
+        if (transaction.getId() == null) {
+            transaction.setId(idSequence.incrementAndGet());
         }
 
         LocalDateTime now = LocalDateTime.now();

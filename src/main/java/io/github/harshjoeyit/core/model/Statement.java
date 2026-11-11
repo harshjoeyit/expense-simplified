@@ -3,14 +3,13 @@ package io.github.harshjoeyit.core.model;
 import lombok.Builder;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 /**
  * Statement represents a csv,pdf statement
  */
-@Builder
+@Builder(toBuilder = true)
 public record Statement (
-    UUID id,                       // UUID
+    Long id,
     FileType fileType,
     String filePath,
     String instrumentId,                // FK to Instrument
@@ -19,7 +18,7 @@ public record Statement (
     LocalDateTime updatedAt
 ){
     public static class StatementBuilder {
-        private UUID id = UUID.randomUUID();
+        private Long id;
         private StatementReviewStatus reviewStatus = StatementReviewStatus.PENDING_REVIEW;
         private LocalDateTime createdAt = LocalDateTime.now();
         private LocalDateTime updatedAt = LocalDateTime.now();

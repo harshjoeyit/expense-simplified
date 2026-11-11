@@ -53,7 +53,7 @@ public class InMemoryTransactionItemRepository implements TransactionItemReposit
     }
 
     @Override
-    public List<TransactionItem> findByTransactionId(UUID transactionId) {
+    public List<TransactionItem> findByTransactionId(Long transactionId) {
         if (transactionId == null) {
             return Collections.emptyList();
         }
@@ -64,11 +64,11 @@ public class InMemoryTransactionItemRepository implements TransactionItemReposit
     }
 
     @Override
-    public Map<UUID, List<TransactionItem>> findByTransactionIds(Collection<UUID> transactionIds) {
+    public Map<Long, List<TransactionItem>> findByTransactionIds(Collection<Long> transactionIds) {
         if (transactionIds == null || transactionIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        Set<UUID> idSet = new HashSet<>(transactionIds);
+        Set<Long> idSet = new HashSet<>(transactionIds);
         return items.values().stream()
                 .filter(item -> idSet.contains(item.transactionId()))
                 .sorted(Comparator.comparing(TransactionItem::id))
@@ -76,7 +76,7 @@ public class InMemoryTransactionItemRepository implements TransactionItemReposit
     }
 
     @Override
-    public void deleteByTransactionId(UUID transactionId) {
+    public void deleteByTransactionId(Long transactionId) {
         if (transactionId == null) {
             return;
         }

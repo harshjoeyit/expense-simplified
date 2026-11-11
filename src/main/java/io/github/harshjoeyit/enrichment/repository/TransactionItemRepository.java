@@ -12,9 +12,9 @@ public interface TransactionItemRepository {
 
     Optional<TransactionItem> findById(Long id);
 
-    List<TransactionItem> findByTransactionId(UUID transactionId);
+    List<TransactionItem> findByTransactionId(Long transactionId);
 
-    Map<UUID, List<TransactionItem>> findByTransactionIds(Collection<UUID> transactionIds);
+    Map<Long, List<TransactionItem>> findByTransactionIds(Collection<Long> transactionIds);
 
-    void deleteByTransactionId(UUID transactionId);
+    void deleteByTransactionId(Long transactionId);
 }

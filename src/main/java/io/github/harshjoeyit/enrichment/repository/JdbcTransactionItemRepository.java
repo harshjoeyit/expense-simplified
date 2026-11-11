@@ -29,7 +29,7 @@ public class JdbcTransactionItemRepository implements TransactionItemRepository 
 
         return TransactionItem.builder()
                 .id(rs.getLong("id"))
-                .transactionId(UUID.fromString(rs.getString("transaction_id")))
+                .transactionId(rs.getLong("transaction_id"))
                 .itemName(rs.getString("item_name"))
                 .quantity(rs.getInt("quantity"))
                 .unitPrice(unitPrice)
@@ -66,7 +66,7 @@ public class JdbcTransactionItemRepository implements TransactionItemRepository 
                     """;
             jdbcClient.sql(updateSql)
                     .param("id", item.id())
-                    .param("transactionId", item.transactionId().toString())
+                    .param("transactionId", item.transactionId())
                     .param("itemName", item.itemName())
                     .param("quantity", item.quantity())
                     .param("unitPrice", item.unitPrice())
@@ -89,7 +89,7 @@ public class JdbcTransactionItemRepository implements TransactionItemRepository 
                 """;
 
         Long generatedId = jdbcClient.sql(insertSql)
-                .param("transactionId", item.transactionId().toString())
+                .param("transactionId", item.transactionId())
                 .param("itemName", item.itemName())
                 .param("quantity", item.quantity())
                 .param("unitPrice", item.unitPrice())
@@ -126,29 +126,28 @@ public class JdbcTransactionItemRepository implements TransactionItemRepository 
     }
 
     @Override
-    public List<TransactionItem> findByTransactionId(UUID transactionId) {
+    public List<TransactionItem> findByTransactionId(Long transactionId) {
         if (transactionId == null) {
             return Collections.emptyList();
         }
         return jdbcClient.sql("SELECT * FROM transaction_items WHERE transaction_id = :transactionId ORDER BY id ASC")
-                .param("transactionId", transactionId.toString())
+                .param("transactionId", transactionId)
                 .query(ROW_MAPPER)
                 .list();
     }
 
     @Override
-    public Map<UUID, List<TransactionItem>> findByTransactionIds(Collection<UUID> transactionIds) {
+    public Map<Long, List<TransactionItem>> findByTransactionIds(Collection<Long> transactionIds) {
         if (transactionIds == null || transactionIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        List<String> idStrings = transactionIds.stream().map(UUID::toString).toList();
         List<TransactionItem> list = jdbcClient.sql(
                         """
                         SELECT * FROM transaction_items
                         WHERE transaction_id IN (:ids)
                         ORDER BY id ASC
                        """)
-                .param("ids", idStrings)
+                .param("ids", transactionIds)
                 .query(ROW_MAPPER)
                 .list();
 
@@ -157,13 +156,13 @@ public class JdbcTransactionItemRepository implements TransactionItemRepository 
     }
 
     @Override
-    public void deleteByTransactionId(UUID transactionId) {
+    public void deleteByTransactionId(Long transactionId) {
         if (transactionId == null) {
             log.warn("Invalid transaction Id null");
             return;
         }
         jdbcClient.sql("DELETE FROM transaction_items WHERE transaction_id = :transactionId")
-                .param("transactionId", transactionId.toString())
+                .param("transactionId", transactionId)
                 .update();
     }
 }

@@ -7,16 +7,18 @@ import org.springframework.stereotype.Repository;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Repository
 @ConditionalOnProperty(name = "app.persistence", havingValue = "in-memory")
 public class InMemoryStatementRepository implements StatementRepository {
 
-    private final Map<UUID, Statement> statements = new ConcurrentHashMap<>();
+    private final Map<Long, Statement> statements = new ConcurrentHashMap<>();
+    private final AtomicLong idSequence = new AtomicLong(0);
 
     @Override
-    public Optional<Statement> findById(UUID statementId) {
+    public Optional<Statement> findById(Long statementId) {
         if (statementId == null) {
             return Optional.empty();
         }
@@ -39,10 +41,24 @@ public class InMemoryStatementRepository implements StatementRepository {
     }
 
     @Override
-    public void saveStatement(Statement statement) {
-        if (statement != null && statement.id() != null) {
-            this.statements.put(statement.id(), statement);
-            log.info("statement upserted: {}", statement);
+    public Statement saveStatement(Statement statement) {
+        if (statement == null) {
+            return null;
         }
+        Statement toSave = statement;
+        if (statement.id() == null) {
+            toSave = Statement.builder()
+                    .id(idSequence.incrementAndGet())
+                    .fileType(statement.fileType())
+                    .filePath(statement.filePath())
+                    .instrumentId(statement.instrumentId())
+                    .reviewStatus(statement.reviewStatus())
+                    .createdAt(statement.createdAt())
+                    .updatedAt(statement.updatedAt())
+                    .build();
+        }
+        this.statements.put(toSave.id(), toSave);
+        log.info("statement upserted: {}", toSave);
+        return toSave;
     }
 }

@@ -23,7 +23,6 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -72,7 +71,7 @@ public class StatementService {
         ) {
             // Create new statement
             newStatement = createStatement(fileType, file, instrumentId);
-            UUID statementId = newStatement.id();
+            Long statementId = newStatement.id();
 
             // Link new transactions to this statement and instrument
             List<NormalizedTransaction> newTxns = dedupResult.newTransactions();
@@ -120,9 +119,7 @@ public class StatementService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        statementRepository.saveStatement(statement);
-
-        return statement;
+        return statementRepository.saveStatement(statement);
     }
 
     public record StatementSummary(

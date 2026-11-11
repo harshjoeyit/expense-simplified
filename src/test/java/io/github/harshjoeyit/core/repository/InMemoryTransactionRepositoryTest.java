@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,8 +24,7 @@ class InMemoryTransactionRepositoryTest {
 
     @Test
     void saveTransaction_newTransaction_savesAndSetsTimestamps() {
-        UUID txnId = UUID.randomUUID();
-        UUID stmtId = UUID.randomUUID();
+        Long stmtId = 1L;
 
         NormalizedTransaction txn = NormalizedTransaction.builder()
                 .statementId(stmtId)
@@ -78,8 +76,8 @@ class InMemoryTransactionRepositoryTest {
 
     @Test
     void findPendingReviewTransactionsByStatementId_filtersOnlyPendingForStatement() {
-        UUID stmt1 = UUID.randomUUID();
-        UUID stmt2 = UUID.randomUUID();
+        Long stmt1 = 1L;
+        Long stmt2 = 2L;
 
         NormalizedTransaction pendingStmt1 = NormalizedTransaction.builder()
                 .statementId(stmt1)

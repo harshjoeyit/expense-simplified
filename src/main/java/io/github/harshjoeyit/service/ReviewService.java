@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -33,7 +32,7 @@ public class ReviewService {
         this.mappingRuleRepository = mappingRuleRepository;
     }
 
-    public List<NormalizedTransaction> findPendingReviewTransaction(UUID statementId) throws NoSuchElementException {
+    public List<NormalizedTransaction> findPendingReviewTransaction(Long statementId) throws NoSuchElementException {
         Optional<Statement> statement;
         // find statement first and then find transactions
         if (statementId == null) {
@@ -54,7 +53,7 @@ public class ReviewService {
         return transactionRepository.findPendingReviewTransactionsByStatementId(st.id());
     }
 
-    public Optional<NormalizedTransaction> getTransaction(UUID txnId) {
+    public Optional<NormalizedTransaction> getTransaction(Long txnId) {
         if (txnId == null) {
             return Optional.empty();
         }
@@ -62,7 +61,7 @@ public class ReviewService {
     }
 
     // Updates the transaction with provided inputs
-    public void resolveTransaction(UUID txnId, TxnType txnType, TxnCategory txnCategory, String reviewRemark,
+    public void resolveTransaction(Long txnId, TxnType txnType, TxnCategory txnCategory, String reviewRemark,
                                    SaveRule saveRule) throws InvalidTransactionId, InvalidStatementId, UnsupportedOperationException {
         if (txnId == null) {
             throw new InvalidTransactionId("transaction Id cannot be null");
@@ -134,7 +133,7 @@ public class ReviewService {
     }
 
     // Save statement with review status as completed
-    private void markStatementAsReviewComplete(UUID statementId) throws InvalidStatementId {
+    private void markStatementAsReviewComplete(Long statementId) throws InvalidStatementId {
         Statement statement = statementRepository.findById(statementId).orElseThrow(
                 () -> new InvalidStatementId("Invalid Id: " + statementId)
         );

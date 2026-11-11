@@ -15,7 +15,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -56,8 +55,8 @@ class SplitCommandsTest {
 
     @Test
     void split_withPendingSplits_rendersTableWithDetails() {
-        UUID splitId = UUID.randomUUID();
-        UUID txnId = UUID.randomUUID();
+        Long splitId = 1L;
+        Long txnId = 10L;
         LocalDateTime now = LocalDateTime.of(2026, 6, 21, 14, 30);
 
         TransactionSplit split = TransactionSplit.builder()
@@ -96,9 +95,9 @@ class SplitCommandsTest {
 
     @Test
     void split_withStatementFilter_filtersSplitsBelongingToStatement() {
-        UUID stmtId = UUID.randomUUID();
-        UUID txn1Id = UUID.randomUUID();
-        UUID txn2Id = UUID.randomUUID();
+        Long stmtId = 1L;
+        Long txn1Id = 10L;
+        Long txn2Id = 20L;
 
         NormalizedTransaction txn1 = NormalizedTransaction.builder()
                 .id(txn1Id)
@@ -107,7 +106,7 @@ class SplitCommandsTest {
                 .build();
 
         TransactionSplit split1 = TransactionSplit.builder()
-                .id(UUID.randomUUID())
+                .id(100L)
                 .transactionId(txn1Id)
                 .friendName("Sachin")
                 .amount(100.00)
@@ -115,7 +114,7 @@ class SplitCommandsTest {
                 .build();
 
         TransactionSplit split2 = TransactionSplit.builder()
-                .id(UUID.randomUUID())
+                .id(101L)
                 .transactionId(txn2Id) // different txn
                 .friendName("Ankit")
                 .amount(50.00)
@@ -135,7 +134,7 @@ class SplitCommandsTest {
 
     @Test
     void split_withMarkPosted_marksSplitAsPosted() {
-        UUID splitId = UUID.randomUUID();
+        Long splitId = 100L;
         TransactionSplit split = TransactionSplit.builder()
                 .id(splitId)
                 .friendName("Ankit")
@@ -155,7 +154,7 @@ class SplitCommandsTest {
 
     @Test
     void split_withMarkPosted_whenSplitNotFound_returnsWarning() {
-        UUID splitId = UUID.randomUUID();
+        Long splitId = 100L;
         when(splitRepository.findById(splitId)).thenReturn(Optional.empty());
 
         String result = splitCommands.split(10, null, false, splitId);

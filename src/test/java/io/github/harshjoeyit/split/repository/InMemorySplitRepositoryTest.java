@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,11 +22,11 @@ class InMemorySplitRepositoryTest {
 
     @Test
     void deleteSplitsByTxnId_removesSplitsForMatchingTxnIdOnly() {
-        UUID txn1 = UUID.randomUUID();
-        UUID txn2 = UUID.randomUUID();
+        Long txn1 = 1L;
+        Long txn2 = 2L;
 
         TransactionSplit split1 = TransactionSplit.builder()
-                .id(UUID.randomUUID())
+                .id(1L)
                 .transactionId(txn1)
                 .friendId(1)
                 .friendName("Ankit")
@@ -38,7 +37,7 @@ class InMemorySplitRepositoryTest {
                 .build();
 
         TransactionSplit split2 = TransactionSplit.builder()
-                .id(UUID.randomUUID())
+                .id(2L)
                 .transactionId(txn1)
                 .friendId(2)
                 .friendName("Sachin")
@@ -49,7 +48,7 @@ class InMemorySplitRepositoryTest {
                 .build();
 
         TransactionSplit split3 = TransactionSplit.builder()
-                .id(UUID.randomUUID())
+                .id(3L)
                 .transactionId(txn2)
                 .friendId(1)
                 .friendName("Ankit")
@@ -72,10 +71,10 @@ class InMemorySplitRepositoryTest {
 
     @Test
     void markAsPosted_updatesSplitStatusToPosted() {
-        UUID splitId = UUID.randomUUID();
+        Long splitId = 1L;
         TransactionSplit split = TransactionSplit.builder()
                 .id(splitId)
-                .transactionId(UUID.randomUUID())
+                .transactionId(10L)
                 .friendId(1)
                 .friendName("Ankit")
                 .amount(100.0)
