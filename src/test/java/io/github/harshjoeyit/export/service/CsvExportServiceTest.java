@@ -529,6 +529,34 @@ class CsvExportServiceTest {
         assertThat(result.excludedTxnsCount()).isEqualTo(1);
     }
 
+    @Test
+    void shouldFilterByDateRangeWhenStatementIdIsAlsoProvided() {
+        LocalDate startDate = LocalDate.of(2026, 10, 5);
+        LocalDate endDate = LocalDate.of(2026, 10, 10);
+
+        NormalizedTransaction insideRange = createTxn(statementId, TxnType.PURCHASE, TxnCategory.FOOD, 100.0,
+                TxnDirection.DEBIT, LocalDateTime.of(2026, 10, 7, 10, 0),
+                "Swiggy", "SWIGGY", null, null, TxnReviewStatus.MANUAL_REVIEWED);
+
+        NormalizedTransaction outsideRange = createTxn(statementId, TxnType.PURCHASE, TxnCategory.FOOD, 200.0,
+                TxnDirection.DEBIT, LocalDateTime.of(2026, 10, 15, 10, 0),
+                "Zomato", "ZOMATO", null, null, TxnReviewStatus.MANUAL_REVIEWED);
+
+        transactionRepository.saveTransactions(List.of(insideRange, outsideRange));
+
+        CsvExportInput input = CsvExportInput.builder()
+                .statementId(statementId)
+                .periodStartDate(startDate)
+                .periodEndDate(endDate)
+                .build();
+
+        ExportPreflightResult preflight = exportService.exportPreflight(input);
+        assertThat(preflight.eligibleTxns()).isEqualTo(1);
+
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
+        assertThat(result.exportedTxns()).isEqualTo(1);
+    }
+
     private NormalizedTransaction createTxn(Long stmtId, TxnType type, TxnCategory category, double amount,
                                            TxnDirection dir, LocalDateTime datetime, String counterparty,
                                            String counterpartyId, String userComment, String reviewRemarks,

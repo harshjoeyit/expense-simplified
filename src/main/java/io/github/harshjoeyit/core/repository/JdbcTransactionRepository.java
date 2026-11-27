@@ -147,6 +147,25 @@ public class JdbcTransactionRepository implements TransactionRepository {
     }
 
     @Override
+    public List<NormalizedTransaction> findByStatementIdAndDateRange(Long statementId, LocalDateTime start, LocalDateTime end) {
+        if (statementId == null || start == null || end == null) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT * FROM transactions
+                        WHERE statement_id = :statementId
+                          AND datetime >= :start AND datetime < :end
+                        ORDER BY datetime ASC, id ASC
+                        """)
+                .param("statementId", statementId)
+                .param("start", start.toString())
+                .param("end", end.toString())
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    @Override
     public void saveTransaction(NormalizedTransaction transaction) {
         if (transaction == null) {
             log.warn("Cannot save a null transaction");

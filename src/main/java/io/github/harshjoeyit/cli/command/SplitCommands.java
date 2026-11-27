@@ -2,6 +2,7 @@ package io.github.harshjoeyit.cli.command;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
+import io.github.harshjoeyit.split.model.SplitStatus;
 import io.github.harshjoeyit.split.model.TransactionSplit;
 import io.github.harshjoeyit.split.repository.SplitRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -45,8 +46,12 @@ public class SplitCommands {
             if (optSplit.isEmpty()) {
                 return "⚠ Split not found with ID: " + markPostedId;
             }
-            splitRepository.markAsPosted(markPostedId);
             TransactionSplit split = optSplit.get();
+            if (split.status() == SplitStatus.POSTED) {
+                return String.format("⚠ Split %s (%s owes ₹%.2f) is already marked as POSTED",
+                        markPostedId, split.friendName(), split.amount());
+            }
+            splitRepository.markAsPosted(markPostedId);
             return String.format("✓ Split %s (%s owes ₹%.2f) marked as POSTED",
                     markPostedId, split.friendName(), split.amount());
         }

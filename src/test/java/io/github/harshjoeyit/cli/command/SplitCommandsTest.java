@@ -162,4 +162,23 @@ class SplitCommandsTest {
         verify(splitRepository, never()).markAsPosted(any());
         assertThat(result).contains("⚠ Split not found with ID: " + splitId);
     }
+
+    @Test
+    void split_withMarkPosted_whenAlreadyPosted_returnsWarningWithoutRePosting() {
+        Long splitId = 100L;
+        TransactionSplit split = TransactionSplit.builder()
+                .id(splitId)
+                .friendName("Ankit")
+                .amount(150.00)
+                .status(SplitStatus.POSTED)
+                .build();
+
+        when(splitRepository.findById(splitId)).thenReturn(Optional.of(split));
+
+        String result = splitCommands.split(10, null, false, splitId);
+
+        verify(splitRepository, never()).markAsPosted(any());
+        assertThat(result).contains("⚠ Split " + splitId);
+        assertThat(result).contains("is already marked as POSTED");
+    }
 }

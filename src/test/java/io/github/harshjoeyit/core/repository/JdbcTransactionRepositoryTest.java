@@ -245,6 +245,39 @@ class JdbcTransactionRepositoryTest {
     }
 
     @Test
+    void findByStatementIdAndDateRange_filtersByBothStatementAndDateRange() {
+        LocalDateTime start = LocalDateTime.parse("2024-08-01T00:00:00");
+        LocalDateTime end = LocalDateTime.parse("2024-09-01T00:00:00");
+        Long targetStmtId = 101L;
+        Long otherStmtId = 102L;
+
+        jdbcClient.sql("INSERT OR IGNORE INTO statements (id, file_type, file_path, instrument_id, review_status, created_at, updated_at) " +
+                "VALUES (101, 'DELIMITED', '/dummy1', 'INST1', 'PENDING_REVIEW', '2024-08-01T00:00:00', '2024-08-01T00:00:00')").update();
+        jdbcClient.sql("INSERT OR IGNORE INTO statements (id, file_type, file_path, instrument_id, review_status, created_at, updated_at) " +
+                "VALUES (102, 'DELIMITED', '/dummy2', 'INST2', 'PENDING_REVIEW', '2024-08-01T00:00:00', '2024-08-01T00:00:00')").update();
+
+        NormalizedTransaction match = buildSampleTransaction(txnIdSeq.incrementAndGet(), LocalDateTime.parse("2024-08-15T12:00:00"), TxnReviewStatus.PENDING);
+        match.setStatementId(targetStmtId);
+        match.setAmount(100.0);
+
+        NormalizedTransaction wrongDate = buildSampleTransaction(txnIdSeq.incrementAndGet(), LocalDateTime.parse("2024-09-15T12:00:00"), TxnReviewStatus.PENDING);
+        wrongDate.setStatementId(targetStmtId);
+        wrongDate.setAmount(200.0);
+
+        NormalizedTransaction wrongStmt = buildSampleTransaction(txnIdSeq.incrementAndGet(), LocalDateTime.parse("2024-08-15T12:00:00"), TxnReviewStatus.PENDING);
+        wrongStmt.setStatementId(otherStmtId);
+        wrongStmt.setAmount(300.0);
+
+        transactionRepository.saveTransactions(List.of(match, wrongDate, wrongStmt));
+
+        List<NormalizedTransaction> result = transactionRepository.findByStatementIdAndDateRange(targetStmtId, start, end);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getId()).isEqualTo(match.getId());
+        assertThat(result.get(0).getAmount()).isEqualTo(100.0);
+    }
+
+    @Test
     void saveTransaction_whenTypeIsNull_persistsSuccessfullyWithoutConstraintViolation() {
         Long txnId = txnIdSeq.incrementAndGet();
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);

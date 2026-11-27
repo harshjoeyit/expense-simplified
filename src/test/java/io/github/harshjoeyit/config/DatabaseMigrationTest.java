@@ -37,4 +37,25 @@ class DatabaseMigrationTest {
             assertThat(tables).contains("statements", "transactions", "transaction_splits", "mapping_rules", "friends", "transaction_items");
         }
     }
+
+    @Test
+    void transactionSplitsUniqueConstraintRejectsDuplicates() throws Exception {
+        try (Connection conn = dataSource.getConnection();
+             java.sql.Statement stmt = conn.createStatement()) {
+            stmt.execute("INSERT OR IGNORE INTO statements (id, file_type, file_path, instrument_id, review_status, created_at, updated_at) " +
+                    "VALUES (9999, 'DELIMITED', '/dummy', 'INST', 'PENDING_REVIEW', '2026-11-27T10:00:00', '2026-11-27T10:00:00')");
+            stmt.execute("INSERT OR IGNORE INTO transactions (id, statement_id, instrument_id, amount, direction, type, datetime, review_status, raw_txn, created_at, updated_at) " +
+                    "VALUES (9999, 9999, 'INST', 100.0, 'DEBIT', 'PURCHASE', '2026-11-27T10:00:00', 'PENDING', 'raw', '2026-11-27T10:00:00', '2026-11-27T10:00:00')");
+
+            stmt.execute("DELETE FROM transaction_splits WHERE transaction_id = 9999");
+            stmt.execute("INSERT INTO transaction_splits (transaction_id, friend_id, friend_name, amount, strategy, status, created_at, updated_at) " +
+                    "VALUES (9999, 1, 'Ankit', 50.0, 'EQUAL', 'PENDING', '2026-11-27T10:00:00', '2026-11-27T10:00:00')");
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    stmt.execute("INSERT INTO transaction_splits (transaction_id, friend_id, friend_name, amount, strategy, status, created_at, updated_at) " +
+                            "VALUES (9999, 1, 'Ankit', 50.0, 'EQUAL', 'PENDING', '2026-11-27T10:00:00', '2026-11-27T10:00:00')")
+            ).isInstanceOf(java.sql.SQLException.class)
+             .hasMessageContaining("UNIQUE constraint failed");
+        }
+    }
 }

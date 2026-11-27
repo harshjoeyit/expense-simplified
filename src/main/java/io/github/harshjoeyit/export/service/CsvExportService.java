@@ -138,15 +138,20 @@ public class CsvExportService {
 
     // Find the transactions per provided export input
     private List<NormalizedTransaction> findTransactions(CsvExportInput csvExportInput) {
+        boolean hasDates = csvExportInput.periodStartDate() != null && csvExportInput.periodEndDate() != null;
+        LocalDateTime start = hasDates ? csvExportInput.periodStartDate().atStartOfDay() : null;
+        LocalDateTime end = hasDates ? csvExportInput.periodEndDate().plusDays(1).atStartOfDay() : null; // periodEndDate is exclusive
+
+        if (csvExportInput.statementId() != null && hasDates) {
+            return transactionRepository.findByStatementIdAndDateRange(csvExportInput.statementId(), start, end);
+        }
         if (csvExportInput.statementId() != null) {
             return transactionRepository.findByStatementId(csvExportInput.statementId());
-        } else if (csvExportInput.periodStartDate() != null
-                && csvExportInput.periodEndDate() != null) {
-            return transactionRepository.findByDateRange(
-                    csvExportInput.periodStartDate().atStartOfDay(),
-                    csvExportInput.periodEndDate().plusDays(1).atStartOfDay()  // periodEndDate is exclusive
-            );
         }
+        if (hasDates) {
+            return transactionRepository.findByDateRange(start, end);
+        }
+
         log.warn("No transactions found with given export input: {}", csvExportInput);
         return List.of();
     }

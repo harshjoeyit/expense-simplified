@@ -79,6 +79,21 @@ public class InMemoryTransactionRepository implements TransactionRepository {
     }
 
     @Override
+    public List<NormalizedTransaction> findByStatementIdAndDateRange(Long statementId, LocalDateTime start, LocalDateTime end) {
+        if (statementId == null || start == null || end == null) {
+            return List.of();
+        }
+        return transactions.values()
+                .stream()
+                .filter(t -> statementId.equals(t.getStatementId())
+                        && t.getDatetime() != null
+                        && !t.getDatetime().isBefore(start)
+                        && t.getDatetime().isBefore(end))
+                .sorted(Comparator.comparing(NormalizedTransaction::getDatetime))
+                .toList();
+    }
+
+    @Override
     public void saveTransaction(NormalizedTransaction transaction) {
         if (transaction == null) {
             log.warn("Cannot save a null transaction");

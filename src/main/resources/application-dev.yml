@@ -7,3 +7,12 @@ spring:
       - optional:file:./email-enrichment.yml
   datasource:
     url: jdbc:sqlite:${EXPENSE_SIMPLIFIED_DEV_DB:./expense-simplified-dev.db}?journal_mode=WAL&foreign_keys=ON&busy_timeout=5000
+
+logging:
+  file:
+    name: ./logs/expense-simplified-dev.log
+  logback:
+    rollingpolicy:
+      file-name-pattern: ./logs/expense-simplified-dev-%d{yyyy-MM-dd}.%i.log.gz
+      max-history: 14
+      total-size-cap: 50MB

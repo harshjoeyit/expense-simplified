@@ -17,6 +17,15 @@ public interface TransactionRepository {
      * @param end end of range (exclusive)
      */
     List<NormalizedTransaction> findByDateRange(LocalDateTime start, LocalDateTime end);
+
+    /**
+     * Finds transactions for a statement within the specified date range.
+     * @param statementId statement ID
+     * @param start start of range (inclusive)
+     * @param end end of range (exclusive)
+     */
+    List<NormalizedTransaction> findByStatementIdAndDateRange(Long statementId, LocalDateTime start, LocalDateTime end);
+
     void saveTransaction(NormalizedTransaction transaction);
 
     default void saveTransactions(List<NormalizedTransaction> transactions) {
