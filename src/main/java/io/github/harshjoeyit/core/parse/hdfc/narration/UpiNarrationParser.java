@@ -96,7 +96,7 @@ public class UpiNarrationParser implements NarrationParser {
         String userComment = null;
         if (utr.length() != bankIfscStrippedNarration.length()) {
             if (bankIfscStrippedNarration.charAt(utr.length()) != separator) {
-                throw new MalformedNarrationException("Separator '" + separator + "' expected after Bank IFSC");
+                throw new MalformedNarrationException("Separator '" + separator + "' expected after Bank Ref");
             }
             userComment = bankIfscStrippedNarration.substring(utr.length() + 1);
         }

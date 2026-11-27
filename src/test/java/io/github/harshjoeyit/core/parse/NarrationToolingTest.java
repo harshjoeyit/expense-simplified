@@ -65,4 +65,10 @@ class NarrationToolingTest {
         String result = narrationTooling.extractPrefixUpiId("HARSH-1@OKHDFC-CNRB0000011");
         assertThat(result).isEqualTo("HARSH-1@OKHDFC");
     }
+
+    @Test
+    void extractUpiId_validPayloadWithMaskedChars_returnsPrefixUpiId() {
+        String result = narrationTooling.extractPrefixUpiId("HAR***#99@OKAXIS-HDFC0001048");
+        assertThat(result).isEqualTo("HAR***#99@OKAXIS");
+    }
 }

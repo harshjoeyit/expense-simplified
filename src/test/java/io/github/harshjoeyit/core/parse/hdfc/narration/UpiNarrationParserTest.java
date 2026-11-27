@@ -7,6 +7,8 @@ import io.github.harshjoeyit.core.parse.model.NarrationType;
 import io.github.harshjoeyit.core.parse.model.TxnMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -123,5 +125,29 @@ class UpiNarrationParserTest {
         assertThatThrownBy(() -> upiNarrationParser.parse(narration))
                 .isInstanceOf(MalformedNarrationException.class)
                 .hasMessage("Missing Bank IFSC");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "UPI-JOHN DOE-john***12@okaxis-HDFC0001048-123456789012-Dinner split | JOHN DOE | john***12@okaxis | 123456789012 | Dinner split",
+            "UPI-JANE SMITH-jane###45@okhdfcbank-SBIN0000123-987654321098-Groceries | JANE SMITH | jane###45@okhdfcbank | 987654321098 | Groceries",
+            "UPI-ACME SERVICES IND-acme*#9@icici-UTIB0000553-555566667777-UPI | ACME SERVICES IND | acme*#9@icici | 555566667777 | UPI",
+            "UPI-JOHN DOE-john*#@paytm-HDFC0001048-123456789012 | JOHN DOE | john*#@paytm | 123456789012 | "
+    })
+    void parse_edgeCasesWithMaskedUpiAndRemarks_returnsExpected(
+            String narration,
+            String expectedCounterparty,
+            String expectedUpiId,
+            String expectedBankRef,
+            String expectedUserComment
+    ) {
+        NarrationParseResult result = upiNarrationParser.parse(narration);
+
+        assertThat(result.getNarrationType()).isEqualTo(NarrationType.UPI);
+        assertThat(result.getTxnMode()).isEqualTo(TxnMode.UPI);
+        assertThat(result.getCounterparty()).isEqualTo(expectedCounterparty);
+        assertThat(result.getCounterpartyId()).isEqualTo(expectedUpiId);
+        assertThat(result.getBankReference()).isEqualTo(expectedBankRef);
+        assertThat(result.getUserComment()).isEqualTo(expectedUserComment);
     }
 }

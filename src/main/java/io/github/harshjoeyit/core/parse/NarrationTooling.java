@@ -10,7 +10,7 @@ public class NarrationTooling {
     // UTR is bank reference number / Txn ID for UPI Txns
     String UpiUtrRegex = "(?<!\\d)\\d{12}(?!\\d)";
     String BankIfscRegex = "\\b[A-Z]{4}0[A-Z0-9]{6}\\b";
-    String UpiIdRegex = "(^[a-zA-Z0-9._-]+@[a-zA-Z]{2,64})";
+    String UpiIdRegex = "(^[a-zA-Z0-9._*#-]+@[a-zA-Z]{2,64})";
 
     public String extract12DigUpiUtr(String text) {
         return extractMatchingString(text, UpiUtrRegex);
