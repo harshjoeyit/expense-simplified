@@ -367,4 +367,58 @@ class StatementCommandsTest {
                 .contains("- Truffles: Peri Peri Fries | ₹80.00")
                 .contains("[c] Categorize  [s] Split");
     }
+
+    @Test
+    @DisplayName("buildTxnTypeOptions for CREDIT excludes debit-only types and includes permitted credit types")
+    void buildTxnTypeOptions_credit_filtersCorrectly() {
+        List<String> optionValues = commands.buildTxnTypeOptions(TxnDirection.CREDIT).stream()
+                .map(org.springframework.shell.component.support.SelectorItem::getItem)
+                .toList();
+
+        assertThat(optionValues)
+                .containsExactlyInAnyOrder(
+                        "REFUND",
+                        "SALARY",
+                        "INTEREST",
+                        "BORROW",
+                        "LEND_REPAYMENT",
+                        "SELF_ACCOUNT_TRANSFER",
+                        "SWEEP_IN"
+                )
+                .doesNotContain(
+                        "PURCHASE",
+                        "LEND",
+                        "CREDIT_CARD_BILL_PAYMENT",
+                        "BORROW_REPAYMENT",
+                        "INVESTMENT",
+                        "INTEREST_REV_ON_SWEEP_IN"
+                );
+    }
+
+    @Test
+    @DisplayName("buildTxnTypeOptions for DEBIT includes permitted debit types and excludes credit-only types")
+    void buildTxnTypeOptions_debit_filtersCorrectly() {
+        List<String> optionValues = commands.buildTxnTypeOptions(TxnDirection.DEBIT).stream()
+                .map(org.springframework.shell.component.support.SelectorItem::getItem)
+                .toList();
+
+        assertThat(optionValues)
+                .containsExactlyInAnyOrder(
+                        "PURCHASE",
+                        "CREDIT_CARD_BILL_PAYMENT",
+                        "LEND",
+                        "BORROW_REPAYMENT",
+                        "SELF_ACCOUNT_TRANSFER",
+                        "INVESTMENT",
+                        "INTEREST_REV_ON_SWEEP_IN"
+                )
+                .doesNotContain(
+                        "REFUND",
+                        "SALARY",
+                        "INTEREST",
+                        "BORROW",
+                        "LEND_REPAYMENT",
+                        "SWEEP_IN"
+                );
+    }
 }

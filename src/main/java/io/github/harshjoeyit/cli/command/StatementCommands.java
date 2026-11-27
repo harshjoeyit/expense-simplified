@@ -217,9 +217,6 @@ public class StatementCommands extends AbstractShellComponent {
             BindingReader bindingReader = new BindingReader(getTerminal().reader());
             KeyMap<ReviewNavAction> keyMap = buildReviewKeyMap();
 
-            List<SelectorItem<String>> txnTypeOptions = Arrays.stream(TxnType.values())
-                    .map(txnType -> SelectorItem.of(txnType.name(), txnType.name()))
-                    .toList();
             List<SelectorItem<String>> txnCategoryOptions = Arrays.stream(TxnCategory.values())
                     .map(txnCategory -> SelectorItem.of(txnCategory.name(), txnCategory.name()))
                     .toList();
@@ -232,6 +229,8 @@ public class StatementCommands extends AbstractShellComponent {
                 NormalizedTransaction txn = reviewService.getTransaction(currentTxnId)
                         .orElse(transactions.get(i));
                 transactions.set(i, txn);
+
+                List<SelectorItem<String>> txnTypeOptions = buildTxnTypeOptions(txn.getDirection());
 
                 String dir = txn.getDirection() == TxnDirection.CREDIT ? "Cr" : "Dr";
 
@@ -451,6 +450,12 @@ public class StatementCommands extends AbstractShellComponent {
             log.error("Export failed", e);
             return "Export failed: " + e.getMessage();
         }
+    }
+
+    List<SelectorItem<String>> buildTxnTypeOptions(TxnDirection direction) {
+        return TxnType.forDirection(direction).stream()
+                .map(txnType -> SelectorItem.of(txnType.name(), txnType.name()))
+                .toList();
     }
 
     private boolean requiresCategory(TxnType txnType) {

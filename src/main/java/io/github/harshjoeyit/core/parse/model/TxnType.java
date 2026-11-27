@@ -16,5 +16,39 @@ public enum TxnType {
     INVESTMENT,                     // N/A
     SALARY,                         // Category: INCOME
     SWEEP_IN,                       // Fixed Deposit (FD) to account transfer on sweep in enable when account is short of balance
-    INTEREST_REV_ON_SWEEP_IN        // Debit of previously paid interest since FD balance was used to cover account balance
+    INTEREST_REV_ON_SWEEP_IN;       // Debit of previously paid interest since FD balance was used to cover account balance
+
+    private static final java.util.List<TxnType> CREDIT_TYPES = java.util.List.of(
+            REFUND,
+            SALARY,
+            INTEREST,
+            BORROW,
+            LEND_REPAYMENT,
+            SELF_ACCOUNT_TRANSFER,
+            SWEEP_IN
+    );
+
+    private static final java.util.List<TxnType> DEBIT_TYPES = java.util.List.of(
+            PURCHASE,
+            CREDIT_CARD_BILL_PAYMENT,
+            LEND,
+            BORROW_REPAYMENT,
+            SELF_ACCOUNT_TRANSFER,
+            INVESTMENT,
+            INTEREST_REV_ON_SWEEP_IN
+    );
+
+    /**
+     * Returns the permitted {@link TxnType} options for the given transaction direction.
+     * Falls back to all types if direction is {@code null}.
+     */
+    public static java.util.List<TxnType> forDirection(TxnDirection direction) {
+        if (direction == null) {
+            return java.util.List.of(values());
+        }
+        return switch (direction) {
+            case CREDIT -> CREDIT_TYPES;
+            case DEBIT -> DEBIT_TYPES;
+        };
+    }
 }
