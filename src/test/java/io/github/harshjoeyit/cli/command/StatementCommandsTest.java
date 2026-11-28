@@ -12,6 +12,9 @@ import io.github.harshjoeyit.core.parse.model.TxnDirection;
 import io.github.harshjoeyit.core.parse.model.TxnMode;
 import io.github.harshjoeyit.core.parse.model.TxnType;
 import io.github.harshjoeyit.export.model.CsvExportResult;
+import io.github.harshjoeyit.cli.helper.SplitPromptHelper;
+import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
+import io.github.harshjoeyit.enrichment.service.EnrichmentService;
 import io.github.harshjoeyit.export.model.ExportExclusionReason;
 import io.github.harshjoeyit.export.model.ExportPreflightResult;
 import io.github.harshjoeyit.export.service.CsvExportService;
@@ -19,8 +22,6 @@ import io.github.harshjoeyit.model.StatementImportResult;
 import io.github.harshjoeyit.service.InstrumentService;
 import io.github.harshjoeyit.service.ReviewService;
 import io.github.harshjoeyit.service.StatementService;
-import io.github.harshjoeyit.split.service.FriendService;
-import io.github.harshjoeyit.split.service.SplitService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,9 +53,9 @@ class StatementCommandsTest {
     @Mock private InstrumentService instrumentService;
     @Mock private ReviewService reviewService;
     @Mock private CsvExportService csvExportService;
-    @Mock private SplitService splitService;
-    @Mock private FriendService friendService;
-    @Mock private io.github.harshjoeyit.enrichment.service.EnrichmentService enrichmentService;
+    @Mock private SplitPromptHelper splitPromptHelper;
+    @Mock private TerminalPromptHelper promptHelper;
+    @Mock private EnrichmentService enrichmentService;
 
     private StatementCommands commands;
 
@@ -65,8 +66,8 @@ class StatementCommandsTest {
                 instrumentService,
                 reviewService,
                 csvExportService,
-                splitService,
-                friendService,
+                splitPromptHelper,
+                promptHelper,
                 enrichmentService
         );
     }

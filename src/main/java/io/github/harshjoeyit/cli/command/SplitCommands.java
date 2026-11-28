@@ -1,29 +1,140 @@
 package io.github.harshjoeyit.cli.command;
 
+import io.github.harshjoeyit.cli.helper.SplitPromptHelper;
+import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
+import io.github.harshjoeyit.core.parse.model.TxnDirection;
 import io.github.harshjoeyit.split.model.SplitPostResult;
 import io.github.harshjoeyit.split.model.TransactionSplit;
 import io.github.harshjoeyit.split.service.SplitService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.shell.command.annotation.Command;
 import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.component.support.SelectorItem;
+import org.springframework.shell.standard.AbstractShellComponent;
+import org.springframework.shell.style.TemplateExecutor;
 import org.springframework.shell.table.ArrayTableModel;
 import org.springframework.shell.table.BorderStyle;
 import org.springframework.shell.table.TableBuilder;
 import org.springframework.shell.table.TableModel;
 
+import java.io.PrintWriter;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Slf4j
 @Command(group = "Split Commands")
-public class SplitCommands {
+public class SplitCommands extends AbstractShellComponent {
 
     private final SplitService splitService;
+    private final SplitPromptHelper splitPromptHelper;
+    private final TerminalPromptHelper promptHelper;
 
-    public SplitCommands(SplitService splitService) {
+    public SplitCommands(
+            SplitService splitService,
+            SplitPromptHelper splitPromptHelper,
+            TerminalPromptHelper promptHelper) {
         this.splitService = splitService;
+        this.splitPromptHelper = splitPromptHelper;
+        this.promptHelper = promptHelper;
+    }
+
+    @Command(
+            command = "split-create",
+            alias = "split-txn",
+            description = "Split a transaction interactively by Transaction ID"
+    )
+    public void splitCreate(
+            @Option(longNames = "txn-id", shortNames = 't', description = "Transaction ID to split", required = true) Long txnId
+    ) {
+        PrintWriter writer = getTerminal().writer();
+        Optional<NormalizedTransaction> optTxn = splitService.getTransaction(txnId);
+        if (optTxn.isEmpty()) {
+            writer.println("⚠ Transaction not found with ID: " + txnId);
+            getTerminal().flush();
+            return;
+        }
+
+        NormalizedTransaction txn = optTxn.get();
+        if (txn.getDirection() == TxnDirection.CREDIT) {
+            writer.println("⚠ Cannot split income/credit transaction");
+            getTerminal().flush();
+            return;
+        }
+
+        List<TransactionSplit> existingSplits = splitService.getSplitsForTransaction(txnId);
+        if (!existingSplits.isEmpty()) {
+            writer.println(String.format("ℹ Note: Transaction %d has %d existing split(s). Splitting again will replace them.",
+                    txnId, existingSplits.size()));
+            getTerminal().flush();
+
+            List<SelectorItem<String>> confirmOptions = List.of(
+                    SelectorItem.of("No, cancel", "N"),
+                    SelectorItem.of("Yes, proceed", "Y")
+            );
+            Optional<String> confirm = promptHelper.promptSelectSingleItem(
+                    "Do you want to proceed?",
+                    confirmOptions,
+                    2,
+                    getTerminal(),
+                    safeGetResourceLoader(),
+                    safeGetTemplateExecutor()
+            );
+
+            if (confirm.isEmpty() || !"Y".equals(confirm.get())) {
+                writer.println("Split cancelled.");
+                getTerminal().flush();
+                return;
+            }
+        }
+
+        String dir = txn.getDirection() == TxnDirection.CREDIT ? "Cr" : "Dr";
+        String shareInfo = (txn.getMyShare() != null && !Objects.equals(txn.getMyShare(), txn.getAmount()))
+                ? String.format(" | My Share: ₹%.2f", txn.getMyShare())
+                : "";
+        String mode = txn.getMode() != null ? txn.getMode().name() : "-";
+        String counterpartyName = (txn.getCounterparty() != null && !txn.getCounterparty().isBlank())
+                ? txn.getCounterparty()
+                : "-";
+        String counterparty = (txn.getCounterpartyId() != null && !txn.getCounterpartyId().isBlank())
+                ? counterpartyName + " (" + txn.getCounterpartyId() + ")"
+                : counterpartyName;
+        String comment = (txn.getUserComment() != null && !txn.getUserComment().isBlank())
+                ? txn.getUserComment()
+                : "-";
+        String type = txn.getType() != null ? txn.getType().name() : "-";
+
+        writer.println(String.format("Splitting transaction %d: %s | %s | ₹%.2f (%s%s) | %s | %s | %s",
+                txn.getId(),
+                formatDate(txn.getDatetime()),
+                mode,
+                txn.getAmount(),
+                dir,
+                shareInfo,
+                counterparty,
+                comment,
+                type));
+        getTerminal().flush();
+
+        splitPromptHelper.promptSplit(txn, getTerminal(), safeGetResourceLoader(), safeGetTemplateExecutor());
+    }
+
+    private ResourceLoader safeGetResourceLoader() {
+        try {
+            return getResourceLoader();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private TemplateExecutor safeGetTemplateExecutor() {
+        try {
+            return getTemplateExecutor();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Command(

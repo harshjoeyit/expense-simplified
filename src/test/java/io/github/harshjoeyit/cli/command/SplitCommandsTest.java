@@ -1,17 +1,28 @@
 package io.github.harshjoeyit.cli.command;
 
+import io.github.harshjoeyit.cli.helper.SplitPromptHelper;
+import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
+import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.parse.model.TxnMode;
+import io.github.harshjoeyit.core.parse.model.TxnType;
 import io.github.harshjoeyit.split.model.SplitPostResult;
 import io.github.harshjoeyit.split.model.SplitStatus;
 import io.github.harshjoeyit.split.model.SplitStrategy;
 import io.github.harshjoeyit.split.model.TransactionSplit;
 import io.github.harshjoeyit.split.service.SplitService;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -25,11 +36,17 @@ class SplitCommandsTest {
     @Mock
     private SplitService splitService;
 
+    @Mock
+    private SplitPromptHelper splitPromptHelper;
+
+    @Mock
+    private TerminalPromptHelper promptHelper;
+
     private SplitCommands splitCommands;
 
     @BeforeEach
     void setUp() {
-        splitCommands = new SplitCommands(splitService);
+        splitCommands = new SplitCommands(splitService, splitPromptHelper, promptHelper);
     }
 
     @Test
@@ -272,5 +289,128 @@ class SplitCommandsTest {
         String result = splitCommands.splitPost("999");
 
         assertThat(result).contains("⚠ Split not found with ID: 999");
+    }
+
+    private ByteArrayOutputStream setupTerminal(SplitCommands commands) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Terminal terminal = TerminalBuilder.builder()
+                .streams(new ByteArrayInputStream(new byte[0]), out)
+                .build();
+        @SuppressWarnings("unchecked")
+        ObjectProvider<Terminal> terminalProvider = mock(ObjectProvider.class);
+        when(terminalProvider.getObject()).thenReturn(terminal);
+        ReflectionTestUtils.setField(commands, "terminalProvider", terminalProvider);
+        return out;
+    }
+
+    @Test
+    void splitCreate_whenTransactionNotFound_printsWarning() throws Exception {
+        ByteArrayOutputStream out = setupTerminal(splitCommands);
+        when(splitService.getTransaction(999L)).thenReturn(Optional.empty());
+
+        splitCommands.splitCreate(999L);
+
+        assertThat(out.toString()).contains("⚠ Transaction not found with ID: 999");
+        verifyNoInteractions(splitPromptHelper);
+    }
+
+    @Test
+    void splitCreate_whenCreditTransaction_printsWarning() throws Exception {
+        ByteArrayOutputStream out = setupTerminal(splitCommands);
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L)
+                .amount(500.0)
+                .direction(TxnDirection.CREDIT)
+                .build();
+        when(splitService.getTransaction(10L)).thenReturn(Optional.of(txn));
+
+        splitCommands.splitCreate(10L);
+
+        assertThat(out.toString()).contains("⚠ Cannot split income/credit transaction");
+        verifyNoInteractions(splitPromptHelper);
+    }
+
+    @Test
+    void splitCreate_whenDebitTransaction_delegatesToPromptHelper() throws Exception {
+        ByteArrayOutputStream out = setupTerminal(splitCommands);
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L)
+                .amount(500.0)
+                .direction(TxnDirection.DEBIT)
+                .mode(TxnMode.UPI)
+                .type(TxnType.PURCHASE)
+                .counterparty("Swiggy")
+                .datetime(LocalDateTime.of(2026, 6, 21, 12, 0))
+                .build();
+        when(splitService.getTransaction(10L)).thenReturn(Optional.of(txn));
+        when(splitService.getSplitsForTransaction(10L)).thenReturn(List.of());
+
+        splitCommands.splitCreate(10L);
+
+        String console = out.toString();
+        assertThat(console).contains("Splitting transaction 10: 21 Jun (Sun) | UPI | ₹500.00 (Dr) | Swiggy | - | PURCHASE");
+        verify(splitPromptHelper).promptSplit(eq(txn), any(), any(), any());
+    }
+
+    @Test
+    void splitCreate_whenTransactionHasExistingSplits_andUserConfirms_delegates() throws Exception {
+        ByteArrayOutputStream out = setupTerminal(splitCommands);
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L)
+                .amount(500.0)
+                .myShare(250.0)
+                .direction(TxnDirection.DEBIT)
+                .mode(TxnMode.UPI)
+                .type(TxnType.PURCHASE)
+                .counterparty("Swiggy")
+                .datetime(LocalDateTime.of(2026, 6, 21, 12, 0))
+                .build();
+        TransactionSplit existingSplit = TransactionSplit.builder()
+                .id(1L)
+                .transactionId(10L)
+                .friendName("Ankit")
+                .amount(250.0)
+                .build();
+        when(splitService.getTransaction(10L)).thenReturn(Optional.of(txn));
+        when(splitService.getSplitsForTransaction(10L)).thenReturn(List.of(existingSplit));
+        when(promptHelper.promptSelectSingleItem(eq("Do you want to proceed?"), any(), eq(2), any(), any(), any()))
+                .thenReturn(Optional.of("Y"));
+
+        splitCommands.splitCreate(10L);
+
+        String console = out.toString();
+        assertThat(console).contains("ℹ Note: Transaction 10 has 1 existing split(s). Splitting again will replace them.");
+        assertThat(console).contains("Splitting transaction 10: 21 Jun (Sun) | UPI | ₹500.00 (Dr | My Share: ₹250.00) | Swiggy | - | PURCHASE");
+        verify(splitPromptHelper).promptSplit(eq(txn), any(), any(), any());
+    }
+
+    @Test
+    void splitCreate_whenTransactionHasExistingSplits_andUserCancels_aborts() throws Exception {
+        ByteArrayOutputStream out = setupTerminal(splitCommands);
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L)
+                .amount(500.0)
+                .direction(TxnDirection.DEBIT)
+                .counterparty("Swiggy")
+                .datetime(LocalDateTime.of(2026, 6, 21, 12, 0))
+                .build();
+        TransactionSplit existingSplit = TransactionSplit.builder()
+                .id(1L)
+                .transactionId(10L)
+                .friendName("Ankit")
+                .amount(250.0)
+                .build();
+        when(splitService.getTransaction(10L)).thenReturn(Optional.of(txn));
+        when(splitService.getSplitsForTransaction(10L)).thenReturn(List.of(existingSplit));
+        when(promptHelper.promptSelectSingleItem(eq("Do you want to proceed?"), any(), eq(2), any(), any(), any()))
+                .thenReturn(Optional.of("N"));
+
+        splitCommands.splitCreate(10L);
+
+        String console = out.toString();
+        assertThat(console).contains("ℹ Note: Transaction 10 has 1 existing split(s). Splitting again will replace them.");
+        assertThat(console).contains("Split cancelled.");
+        assertThat(console).doesNotContain("Splitting transaction 10:");
+        verifyNoInteractions(splitPromptHelper);
     }
 }

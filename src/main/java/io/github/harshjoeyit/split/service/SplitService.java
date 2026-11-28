@@ -358,4 +358,8 @@ public class SplitService {
     public Optional<NormalizedTransaction> getTransaction(Long txnId) {
         return transactionRepository.findById(txnId);
     }
+
+    public List<TransactionSplit> getSplitsForTransaction(Long txnId) {
+        return splitRepository.findSplitsByTxnId(txnId);
+    }
 }
