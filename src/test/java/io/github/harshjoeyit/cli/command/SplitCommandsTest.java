@@ -33,25 +33,25 @@ class SplitCommandsTest {
     }
 
     @Test
-    void split_whenNoPendingSplits_returnsNoPendingSplitsMessage() {
+    void splitView_whenNoPendingSplits_returnsNoPendingSplitsMessage() {
         when(splitService.getSplits(null, false, 10)).thenReturn(List.of());
 
-        String result = splitCommands.split(10, null, false, null);
+        String result = splitCommands.splitView(10, null, false);
 
         assertThat(result).isEqualTo("No pending splits found.");
     }
 
     @Test
-    void split_whenNoSplitsWithAllFlag_returnsNoSplitsMessage() {
+    void splitView_whenNoSplitsWithAllFlag_returnsNoSplitsMessage() {
         when(splitService.getSplits(null, true, 10)).thenReturn(List.of());
 
-        String result = splitCommands.split(10, null, true, null);
+        String result = splitCommands.splitView(10, null, true);
 
         assertThat(result).isEqualTo("No splits found.");
     }
 
     @Test
-    void split_withPendingSplits_rendersTableWithDetails() {
+    void splitView_withPendingSplits_rendersTableWithDetails() {
         Long splitId = 1L;
         Long txnId = 10L;
         LocalDateTime now = LocalDateTime.of(2026, 6, 21, 14, 30);
@@ -79,7 +79,7 @@ class SplitCommandsTest {
         when(splitService.getSplits(null, false, 10)).thenReturn(List.of(split));
         when(splitService.getTransaction(txnId)).thenReturn(Optional.of(txn));
 
-        String result = splitCommands.split(10, null, false, null);
+        String result = splitCommands.splitView(10, null, false);
 
         assertThat(result).contains("Splits (1 shown):");
         assertThat(result).contains("Split ID");
@@ -99,7 +99,7 @@ class SplitCommandsTest {
     }
 
     @Test
-    void split_withLongCounterpartyAndComments_truncatesAppropriately() {
+    void splitView_withLongCounterpartyAndComments_truncatesAppropriately() {
         Long splitId = 1L;
         Long txnId = 10L;
         LocalDateTime now = LocalDateTime.of(2026, 6, 21, 14, 30);
@@ -124,14 +124,14 @@ class SplitCommandsTest {
         when(splitService.getSplits(null, false, 10)).thenReturn(List.of(split));
         when(splitService.getTransaction(txnId)).thenReturn(Optional.of(txn));
 
-        String result = splitCommands.split(10, null, false, null);
+        String result = splitCommands.splitView(10, null, false);
 
         assertThat(result).contains("VERY LONG MERCHANT NAME THAT EX…");
         assertThat(result).contains("This is a very long review comm…");
     }
 
     @Test
-    void split_withStatementFilter_filtersSplitsBelongingToStatement() {
+    void splitView_withStatementFilter_filtersSplitsBelongingToStatement() {
         Long stmtId = 1L;
         Long txn1Id = 10L;
 
@@ -152,7 +152,7 @@ class SplitCommandsTest {
         when(splitService.getSplits(stmtId, false, 10)).thenReturn(List.of(split1));
         when(splitService.getTransaction(txn1Id)).thenReturn(Optional.of(txn1));
 
-        String result = splitCommands.split(10, stmtId, false, null);
+        String result = splitCommands.splitView(10, stmtId, false);
 
         assertThat(result).contains("Splits (1 shown):");
         assertThat(result).contains("Sachin");
@@ -182,25 +182,6 @@ class SplitCommandsTest {
 
         assertThat(result).contains("✓ Split 100 (Ankit owes ₹150.00) marked as POSTED");
         assertThat(result).contains("✓ Split 101 (Sachin owes ₹200.00) marked as POSTED");
-    }
-
-    @Test
-    void split_withMarkPosted_delegatesToSplitPost() {
-        Long splitId = 100L;
-        TransactionSplit split = TransactionSplit.builder()
-                .id(splitId)
-                .friendName("Ankit")
-                .amount(150.00)
-                .status(SplitStatus.POSTED)
-                .build();
-
-        when(splitService.markSplitsAsPosted(List.of(splitId))).thenReturn(List.of(
-                new SplitPostResult(splitId, split, SplitPostResult.Status.SUCCESS)
-        ));
-
-        String result = splitCommands.split(10, null, false, "100");
-
-        assertThat(result).contains("✓ Split 100 (Ankit owes ₹150.00) marked as POSTED");
     }
 
     @Test

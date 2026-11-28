@@ -38,20 +38,14 @@ public class SplitCommands {
     }
 
     @Command(
-            command = "split",
-            alias = "splits",
+            command = "split-view",
             description = "View expense splits"
     )
-    public String split(
+    public String splitView(
             @Option(longNames = "limit", shortNames = 'n', defaultValue = "10", description = "Maximum number of splits to display") int limit,
             @Option(longNames = "statement", shortNames = 's', description = "Filter splits by statement ID") Long statementId,
-            @Option(longNames = "all", shortNames = 'a', description = "Show all splits including POSTED (default shows only PENDING)") boolean showAll,
-            @Option(longNames = "mark-posted", description = "Deprecated: use 'split-post <ids>' instead") String markPosted
+            @Option(longNames = "all", shortNames = 'a', description = "Show all splits including POSTED (default shows only PENDING)") boolean showAll
     ) {
-        if (markPosted != null) {
-            return splitPost(markPosted);
-        }
-
         List<TransactionSplit> splits = splitService.getSplits(statementId, showAll, limit);
 
         if (splits.isEmpty()) {
