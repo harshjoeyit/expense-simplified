@@ -6,7 +6,9 @@ import io.github.harshjoeyit.core.repository.TransactionRepository;
 import io.github.harshjoeyit.split.InvalidSplitException;
 import io.github.harshjoeyit.split.model.Friend;
 import io.github.harshjoeyit.split.model.SplitInput;
+import io.github.harshjoeyit.split.model.SplitPostResult;
 import io.github.harshjoeyit.split.model.SplitResult;
+import io.github.harshjoeyit.split.model.SplitStatus;
 import io.github.harshjoeyit.split.model.TransactionSplit;
 import io.github.harshjoeyit.split.repository.SplitRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -309,5 +312,50 @@ public class SplitService {
         return BigDecimal.valueOf(value)
                 .setScale(2, RoundingMode.HALF_UP)
                 .doubleValue();
+    }
+
+    public List<SplitPostResult> markSplitsAsPosted(List<Long> splitIds) {
+        if (splitIds == null || splitIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<SplitPostResult> results = new ArrayList<>();
+        for (Long splitId : splitIds) {
+            Optional<TransactionSplit> optSplit = splitRepository.findById(splitId);
+            if (optSplit.isEmpty()) {
+                results.add(new SplitPostResult(splitId, null, SplitPostResult.Status.NOT_FOUND));
+                continue;
+            }
+            TransactionSplit split = optSplit.get();
+            if (split.status() == SplitStatus.POSTED) {
+                results.add(new SplitPostResult(splitId, split, SplitPostResult.Status.ALREADY_POSTED));
+                continue;
+            }
+            splitRepository.markAsPosted(splitId);
+            results.add(new SplitPostResult(splitId, split, SplitPostResult.Status.SUCCESS));
+        }
+        return results;
+    }
+
+    public List<TransactionSplit> getSplits(Long statementId, boolean showAll, int limit) {
+        if (statementId != null) {
+            List<NormalizedTransaction> txns = transactionRepository.findByStatementId(statementId);
+            Set<Long> txnIds = txns.stream().map(NormalizedTransaction::getId).collect(Collectors.toSet());
+            List<TransactionSplit> baseSplits = showAll
+                    ? splitRepository.findAll(Integer.MAX_VALUE)
+                    : splitRepository.findPendingSplits(Integer.MAX_VALUE);
+            return baseSplits.stream()
+                    .filter(s -> txnIds.contains(s.transactionId()))
+                    .limit(limit)
+                    .toList();
+        } else {
+            return showAll
+                    ? splitRepository.findAll(limit)
+                    : splitRepository.findPendingSplits(limit);
+        }
+    }
+
+    public Optional<NormalizedTransaction> getTransaction(Long txnId) {
+        return transactionRepository.findById(txnId);
     }
 }

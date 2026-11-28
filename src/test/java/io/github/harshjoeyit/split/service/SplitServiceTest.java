@@ -6,7 +6,9 @@ import io.github.harshjoeyit.core.repository.TransactionRepository;
 import io.github.harshjoeyit.split.InvalidSplitException;
 import io.github.harshjoeyit.split.model.Friend;
 import io.github.harshjoeyit.split.model.SplitInput;
+import io.github.harshjoeyit.split.model.SplitPostResult;
 import io.github.harshjoeyit.split.model.SplitResult;
+import io.github.harshjoeyit.split.model.SplitStatus;
 import io.github.harshjoeyit.split.model.SplitStrategy;
 import io.github.harshjoeyit.split.model.TransactionSplit;
 import io.github.harshjoeyit.split.repository.SplitRepository;
@@ -459,5 +461,104 @@ class SplitServiceTest {
 
         splitService.split(txnId, shareInput);
         assertThat(txn.getMyShare()).isEqualTo(192.50);
+    }
+
+    @Test
+    void markSplitsAsPosted_marksPendingSplitsAsPosted() {
+        TransactionSplit split = TransactionSplit.builder()
+                .id(100L)
+                .friendName("Alice")
+                .amount(200.0)
+                .status(SplitStatus.PENDING)
+                .build();
+        when(splitRepository.findById(100L)).thenReturn(Optional.of(split));
+
+        List<SplitPostResult> results = splitService.markSplitsAsPosted(List.of(100L));
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).status()).isEqualTo(SplitPostResult.Status.SUCCESS);
+        assertThat(results.get(0).splitId()).isEqualTo(100L);
+        verify(splitRepository).markAsPosted(100L);
+    }
+
+    @Test
+    void markSplitsAsPosted_whenAlreadyPosted_returnsAlreadyPostedWithoutCallingRepo() {
+        TransactionSplit split = TransactionSplit.builder()
+                .id(100L)
+                .friendName("Alice")
+                .amount(200.0)
+                .status(SplitStatus.POSTED)
+                .build();
+        when(splitRepository.findById(100L)).thenReturn(Optional.of(split));
+
+        List<SplitPostResult> results = splitService.markSplitsAsPosted(List.of(100L));
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).status()).isEqualTo(SplitPostResult.Status.ALREADY_POSTED);
+        verify(splitRepository, never()).markAsPosted(any());
+    }
+
+    @Test
+    void markSplitsAsPosted_whenNotFound_returnsNotFound() {
+        when(splitRepository.findById(999L)).thenReturn(Optional.empty());
+
+        List<SplitPostResult> results = splitService.markSplitsAsPosted(List.of(999L));
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).status()).isEqualTo(SplitPostResult.Status.NOT_FOUND);
+        verify(splitRepository, never()).markAsPosted(any());
+    }
+
+    @Test
+    void markSplitsAsPosted_mixedStatuses_reportsEachAccurately() {
+        TransactionSplit pendingSplit = TransactionSplit.builder()
+                .id(100L)
+                .friendName("Alice")
+                .amount(100.0)
+                .status(SplitStatus.PENDING)
+                .build();
+        TransactionSplit postedSplit = TransactionSplit.builder()
+                .id(101L)
+                .friendName("Bob")
+                .amount(150.0)
+                .status(SplitStatus.POSTED)
+                .build();
+        when(splitRepository.findById(100L)).thenReturn(Optional.of(pendingSplit));
+        when(splitRepository.findById(101L)).thenReturn(Optional.of(postedSplit));
+        when(splitRepository.findById(102L)).thenReturn(Optional.empty());
+
+        List<SplitPostResult> results = splitService.markSplitsAsPosted(List.of(100L, 101L, 102L));
+
+        assertThat(results).hasSize(3);
+        assertThat(results.get(0).status()).isEqualTo(SplitPostResult.Status.SUCCESS);
+        assertThat(results.get(1).status()).isEqualTo(SplitPostResult.Status.ALREADY_POSTED);
+        assertThat(results.get(2).status()).isEqualTo(SplitPostResult.Status.NOT_FOUND);
+        verify(splitRepository, times(1)).markAsPosted(100L);
+        verify(splitRepository, never()).markAsPosted(101L);
+    }
+
+    @Test
+    void getSplits_withStatementId_filtersByStatementTxnIds() {
+        Long stmtId = 1L;
+        NormalizedTransaction txn1 = NormalizedTransaction.builder().id(10L).statementId(stmtId).build();
+        when(transactionRepository.findByStatementId(stmtId)).thenReturn(List.of(txn1));
+
+        TransactionSplit split1 = TransactionSplit.builder().id(1L).transactionId(10L).build();
+        TransactionSplit split2 = TransactionSplit.builder().id(2L).transactionId(20L).build();
+        when(splitRepository.findPendingSplits(Integer.MAX_VALUE)).thenReturn(List.of(split1, split2));
+
+        List<TransactionSplit> splits = splitService.getSplits(stmtId, false, 10);
+
+        assertThat(splits).containsExactly(split1);
+    }
+
+    @Test
+    void getSplits_withoutStatementId_delegatesDirectlyToRepository() {
+        TransactionSplit split = TransactionSplit.builder().id(1L).build();
+        when(splitRepository.findAll(5)).thenReturn(List.of(split));
+
+        List<TransactionSplit> splits = splitService.getSplits(null, true, 5);
+
+        assertThat(splits).containsExactly(split);
     }
 }
