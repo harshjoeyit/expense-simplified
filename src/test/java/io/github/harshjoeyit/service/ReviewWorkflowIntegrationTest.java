@@ -32,8 +32,8 @@ class ReviewWorkflowIntegrationTest {
         statementRepository = new InMemoryStatementRepository();
         transactionRepository = new InMemoryTransactionRepository();
         mappingRuleRepository = new InMemoryMappingRuleRepository(new MappingConfig(Map.of(), Map.of()));
-        reviewService = new ReviewService(statementRepository, transactionRepository, mappingRuleRepository);
         transactionMapper = new TransactionMapper(mappingRuleRepository);
+        reviewService = new ReviewService(statementRepository, transactionRepository, mappingRuleRepository, transactionMapper);
     }
 
     @Test

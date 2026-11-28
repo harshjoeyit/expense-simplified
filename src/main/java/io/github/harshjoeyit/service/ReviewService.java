@@ -3,6 +3,7 @@ package io.github.harshjoeyit.service;
 import io.github.harshjoeyit.core.exception.InvalidMappingRule;
 import io.github.harshjoeyit.core.exception.InvalidStatementId;
 import io.github.harshjoeyit.core.exception.InvalidTransactionId;
+import io.github.harshjoeyit.core.mapping.TransactionMapper;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
 import io.github.harshjoeyit.core.mapping.repository.MappingRuleRepository;
 import io.github.harshjoeyit.core.model.*;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 
 @Slf4j
@@ -23,34 +25,67 @@ public class ReviewService {
     private final StatementRepository statementRepository;
     private final TransactionRepository transactionRepository;
     private final MappingRuleRepository mappingRuleRepository;
+    private final TransactionMapper transactionMapper;
 
     public ReviewService (StatementRepository statementRepository,
                           TransactionRepository transactionRepository,
-                          MappingRuleRepository mappingRuleRepository) {
+                          MappingRuleRepository mappingRuleRepository,
+                          TransactionMapper transactionMapper) {
         this.statementRepository = statementRepository;
         this.transactionRepository = transactionRepository;
         this.mappingRuleRepository = mappingRuleRepository;
+        this.transactionMapper = transactionMapper;
+    }
+
+    public Optional<Statement> findStatementOrDefaultToLatest(Long statementId) {
+        if (statementId == null) {
+            return statementRepository.findLatest();
+        }
+        return statementRepository.findById(statementId);
     }
 
     public List<NormalizedTransaction> findPendingReviewTransaction(Long statementId) throws NoSuchElementException {
-        Optional<Statement> statement;
-        // find statement first and then find transactions
-        if (statementId == null) {
-            // find the transactions for latest uploaded statement
-            log.info("finding the latest statement...");
-            statement = statementRepository.findLatest();
-        } else {
-            // find the transactions for provided statementId
-            log.info("finding the latest statement: {}", statementId);
-            statement = statementRepository.findById(statementId);
-        }
-
-        log.debug("found statement: {}", statement);
-
-        Statement st = statement
+        Statement st = findStatementOrDefaultToLatest(statementId)
                 .orElseThrow(() -> new NoSuchElementException("Statement not found"));
 
         return transactionRepository.findPendingReviewTransactionsByStatementId(st.id());
+    }
+
+    /**
+     * Re-evaluates pending transactions for the statement against latest mapping rules.
+     * If any transactions match rules marked for auto-review, they are resolved as AUTO_REVIEWED and saved.
+     *
+     * @param statementId statement ID to enrich
+     * @return count of newly auto-resolved transactions
+     */
+    public int autoResolvePendingTransactionsWithRules(Long statementId) {
+        if (statementId == null) {
+            return 0;
+        }
+        List<NormalizedTransaction> pendingTxns = transactionRepository.findPendingReviewTransactionsByStatementId(statementId);
+        if (pendingTxns.isEmpty()) {
+            return 0;
+        }
+
+        List<NormalizedTransaction> enriched = transactionMapper.enrich(pendingTxns);
+        int autoResolvedCount = 0;
+
+        for (NormalizedTransaction txn : enriched) {
+            if (txn.getReviewStatus() == TxnReviewStatus.AUTO_REVIEWED) {
+                transactionRepository.saveTransaction(txn);
+                autoResolvedCount++;
+            }
+        }
+
+        if (autoResolvedCount > 0 && transactionRepository.findPendingReviewTransactionsByStatementId(statementId).isEmpty()) {
+            try {
+                markStatementAsReviewComplete(statementId);
+            } catch (InvalidStatementId e) {
+                log.warn("Failed to mark statement {} as complete: {}", statementId, e.getMessage());
+            }
+        }
+
+        return autoResolvedCount;
     }
 
     public Optional<NormalizedTransaction> getTransaction(Long txnId) {
@@ -130,6 +165,60 @@ public class ReviewService {
                     "Unsupported rule type" + saveRule.getSaveRuleByType()
             );
         }
+    }
+
+    /**
+     * Saves a rule, resolves the current transaction as MANUAL_REVIEWED, and batch auto-resolves
+     * all other pending transactions in the statement that match this newly saved rule.
+     *
+     * @return count of other pending transactions in the statement that were auto-resolved
+     */
+    public int saveRuleAndAutoResolve(Long currentTxnId, SaveRule saveRule, TxnType txnType, TxnCategory txnCategory, boolean overwrite)
+            throws InvalidTransactionId, InvalidStatementId, UnsupportedOperationException {
+
+        // 1. Save rule
+        saveRule(saveRule, txnType, txnCategory, overwrite);
+
+        // 2. Resolve current transaction as manual reviewed
+        NormalizedTransaction currentTxn = transactionRepository.findById(currentTxnId)
+                .orElseThrow(() -> new InvalidTransactionId("Transaction " + currentTxnId + " not found"));
+
+        currentTxn.setType(txnType);
+        currentTxn.setCategory(txnCategory);
+        currentTxn.setReviewStatus(TxnReviewStatus.MANUAL_REVIEWED);
+        transactionRepository.saveTransaction(currentTxn);
+
+        Long statementId = currentTxn.getStatementId();
+
+        // 3. Batch auto-resolve other pending transactions in this statement matching the rule
+        int otherAutoResolvedCount = 0;
+        List<NormalizedTransaction> pendingTxns = transactionRepository.findPendingReviewTransactionsByStatementId(statementId);
+
+        for (NormalizedTransaction pendingTxn : pendingTxns) {
+            if (Objects.equals(pendingTxn.getId(), currentTxnId)) {
+                continue;
+            }
+
+            boolean matches = switch (saveRule.getSaveRuleByType()) {
+                case COUNTERPARTY_ID -> Objects.equals(pendingTxn.getCounterpartyId(), saveRule.getId());
+                case COUNTERPARTY_NAME -> Objects.equals(pendingTxn.getCounterparty(), saveRule.getId());
+            };
+
+            if (matches) {
+                pendingTxn.setType(txnType);
+                pendingTxn.setCategory(txnCategory);
+                pendingTxn.setReviewStatus(TxnReviewStatus.AUTO_REVIEWED);
+                transactionRepository.saveTransaction(pendingTxn);
+                otherAutoResolvedCount++;
+            }
+        }
+
+        // 4. Mark statement complete if no pending transactions remain
+        if (transactionRepository.findPendingReviewTransactionsByStatementId(statementId).isEmpty()) {
+            markStatementAsReviewComplete(statementId);
+        }
+
+        return otherAutoResolvedCount;
     }
 
     // Save statement with review status as completed

@@ -201,18 +201,27 @@ public class StatementCommands extends AbstractShellComponent {
     ) {
         PrintWriter writer = getTerminal().writer();
         try {
-            List<NormalizedTransaction> transactions = new ArrayList<>(reviewService.findPendingReviewTransaction(statementId));
+            Statement statement = reviewService.findStatementOrDefaultToLatest(statementId)
+                    .orElseThrow(() -> new NoSuchElementException("Statement not found"));
+            Long effectiveStatementId = statement.id();
+
+            handleEnrichmentStatusCheck(effectiveStatementId, writer);
+
+            // Cross-statement rule enrichment check: re-evaluate pending transactions against latest mapping rules
+            int autoResolvedPending = reviewService.autoResolvePendingTransactionsWithRules(effectiveStatementId);
+            if (autoResolvedPending > 0) {
+                writer.println(String.format("✓ Per new mapping rules, %d transaction(s) got auto-resolved for this statement.",
+                        autoResolvedPending));
+                writer.flush();
+            }
+
+            List<NormalizedTransaction> transactions = new ArrayList<>(reviewService.findPendingReviewTransaction(effectiveStatementId));
 
             if (transactions.isEmpty()) {
                 writer.println("All transactions are reviewed.");
                 getTerminal().flush();
                 return;
             }
-
-            Long effectiveStatementId = (statementId != null)
-                    ? statementId
-                    : transactions.get(0).getStatementId();
-            handleEnrichmentStatusCheck(effectiveStatementId, writer);
 
             BindingReader bindingReader = new BindingReader(getTerminal().reader());
             KeyMap<ReviewNavAction> keyMap = buildReviewKeyMap();
@@ -229,6 +238,13 @@ public class StatementCommands extends AbstractShellComponent {
                 NormalizedTransaction txn = reviewService.getTransaction(currentTxnId)
                         .orElse(transactions.get(i));
                 transactions.set(i, txn);
+
+                // If this transaction was already auto-resolved by a rule, notify and auto-skip!
+                if (txn.getReviewStatus() == TxnReviewStatus.AUTO_REVIEWED) {
+                    printAutoReviewedSkip(writer, "⏩", i, transactions.size(), txn);
+                    i++;
+                    continue;
+                }
 
                 List<SelectorItem<String>> txnTypeOptions = buildTxnTypeOptions(txn.getDirection());
 
@@ -284,19 +300,38 @@ public class StatementCommands extends AbstractShellComponent {
                     writer.println("Skip to next");
                     writer.flush();
                     i++;
-                    if (i == transactions.size()) {
-
-                    }
                     continue;
                 }
 
                 if (action == ReviewNavAction.PREV) {
-                    if (i > 0) {
-                        writer.println("Skip to previous");
-                        writer.flush();
-                        i--;
-                    } else {
+                    if (i == 0) {
                         writer.println("Already at the first transaction");
+                        writer.flush();
+                        continue;
+                    }
+
+                    writer.println("Skip to previous");
+                    writer.flush();
+
+                    int target = i - 1;
+                    while (target >= 0) {
+                        Long prevTxnId = transactions.get(target).getId();
+                        NormalizedTransaction prevTxn = reviewService.getTransaction(prevTxnId)
+                                .orElse(transactions.get(target));
+                        transactions.set(target, prevTxn);
+
+                        if (prevTxn.getReviewStatus() == TxnReviewStatus.AUTO_REVIEWED) {
+                            printAutoReviewedSkip(writer, "⏪", target, transactions.size(), prevTxn);
+                            target--;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    if (target >= 0) {
+                        i = target;
+                    } else {
+                        writer.println("Already at the first pending transaction");
                         writer.flush();
                     }
                     continue;
@@ -308,11 +343,29 @@ public class StatementCommands extends AbstractShellComponent {
                 }
 
                 if (action == ReviewNavAction.RULE) {
-                    promptRule(txn, txnTypeOptions, txnCategoryOptions);
-                    continue; // stay on current transaction
+                    boolean resolved = promptRule(txn, txnTypeOptions, txnCategoryOptions);
+                    if (resolved) {
+                        i++; // advance to next transaction
+                    }
+                    continue;
                 }
 
                 if (action == ReviewNavAction.CATEGORIZE) {
+                    // Re-categorization protection: warn/confirm if already resolved
+                    if (txn.getReviewStatus() != null && txn.getReviewStatus() != TxnReviewStatus.PENDING) {
+                        String existingDesc = txn.getType() + (txn.getCategory() != null ? " / " + txn.getCategory() : "");
+                        List<SelectorItem<String>> confirmOptions = List.of(
+                                SelectorItem.of("No, keep existing (" + existingDesc + ")", "N"),
+                                SelectorItem.of("Yes, re-categorize", "Y")
+                        );
+                        Optional<String> confirm = promptSelectSingleItem("Transaction already resolved. Re-categorize?", confirmOptions, 2);
+                        if (confirm.isEmpty() || !"Y".equals(confirm.get())) {
+                            writer.println("Re-categorization cancelled");
+                            writer.flush();
+                            continue;
+                        }
+                    }
+
                     TxnType txnType = null;
                     TxnCategory txnCategory = null;
                     String reviewRemarks;
@@ -652,7 +705,7 @@ public class StatementCommands extends AbstractShellComponent {
         }
     }
 
-    private void promptRule(
+    private boolean promptRule(
             NormalizedTransaction txn,
             List<SelectorItem<String>> txnTypeOptions,
             List<SelectorItem<String>> txnCategoryOptions) {
@@ -665,7 +718,7 @@ public class StatementCommands extends AbstractShellComponent {
         if (!hasId && !hasName) {
             writer.println("⚠ Cannot create rule: transaction has neither counterparty ID nor counterparty name");
             getTerminal().flush();
-            return;
+            return false;
         }
 
         // Check if rule already exists
@@ -691,7 +744,7 @@ public class StatementCommands extends AbstractShellComponent {
             if (choice.isEmpty() || "KEEP".equals(choice.get())) {
                 writer.println("Keeping existing rule");
                 getTerminal().flush();
-                return;
+                return false;
             }
             isOverwrite = true;
         }
@@ -709,7 +762,7 @@ public class StatementCommands extends AbstractShellComponent {
             if (selected.isEmpty()) {
                 writer.println("Rule creation cancelled");
                 getTerminal().flush();
-                return;
+                return false;
             }
             ruleType = selected.get();
             ruleIdentifier = (ruleType == SaveRule.SaveRuleByType.COUNTERPARTY_ID)
@@ -734,7 +787,7 @@ public class StatementCommands extends AbstractShellComponent {
             if (selectedType.isEmpty()) {
                 writer.println("Rule creation cancelled");
                 getTerminal().flush();
-                return;
+                return false;
             }
             txnType = TxnType.valueOf(selectedType.get());
         }
@@ -747,7 +800,7 @@ public class StatementCommands extends AbstractShellComponent {
                 if (selectedCategory.isEmpty()) {
                     writer.println("Rule creation cancelled");
                     getTerminal().flush();
-                    return;
+                    return false;
                 }
                 txnCategory = TxnCategory.valueOf(selectedCategory.get());
             } else {
@@ -762,11 +815,16 @@ public class StatementCommands extends AbstractShellComponent {
                 .build();
 
         try {
-            reviewService.saveRule(saveRule, txnType, txnCategory, isOverwrite);
+            int otherAutoResolved = reviewService.saveRuleAndAutoResolve(txn.getId(), saveRule, txnType, txnCategory, isOverwrite);
             String categoryDisplay = txnCategory != null ? " / " + txnCategory.name() : "";
             String actionMessage = isOverwrite ? "✓ Rule updated" : "✓ Rule saved";
             writer.println(String.format("%n%s: %s (%s) -> %s%s",
                     actionMessage, ruleIdentifier, ruleType.name(), txnType.name(), categoryDisplay));
+            writer.println("✓ Current transaction resolved");
+            if (otherAutoResolved > 0) {
+                writer.println(String.format("✓ Auto-resolved %d other pending transaction(s) matching this rule for this statement", otherAutoResolved));
+            }
+            return true;
         } catch (DuplicateMappingRuleException e) {
             writer.println("⚠ " + e.getMessage());
             log.warn("Rule already exists for txn {}", txn.getId(), e);
@@ -776,6 +834,18 @@ public class StatementCommands extends AbstractShellComponent {
         } finally {
             getTerminal().flush();
         }
+        return false;
+    }
+
+    private void printAutoReviewedSkip(PrintWriter writer, String icon, int index, int total, NormalizedTransaction txn) {
+        String categoryStr = txn.getCategory() != null ? " / " + txn.getCategory() : "";
+        String typeStr = txn.getType() != null ? txn.getType().name() : "RESOLVED";
+        String cpName = (txn.getCounterparty() != null && !txn.getCounterparty().isBlank())
+                ? txn.getCounterparty()
+                : (txn.getCounterpartyId() != null ? txn.getCounterpartyId() : "-");
+        writer.println(String.format("%s Skipping [%d/%d] %s (%s): auto-reviewed per rule as %s%s",
+                icon, index + 1, total, cpName, readFriendlyDateTime(txn.getDatetime()), typeStr, categoryStr));
+        writer.flush();
     }
 
     private enum ReviewNavAction {

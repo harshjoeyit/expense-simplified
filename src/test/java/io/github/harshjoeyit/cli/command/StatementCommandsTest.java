@@ -6,6 +6,7 @@ import io.github.harshjoeyit.core.dedup.StatementOverlapSummary;
 import io.github.harshjoeyit.core.model.FileType;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.Statement;
+import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
 import io.github.harshjoeyit.core.parse.model.TxnDirection;
 import io.github.harshjoeyit.core.parse.model.TxnMode;
@@ -327,6 +328,7 @@ class StatementCommandsTest {
                 .type(TxnType.PURCHASE)
                 .build();
 
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
         when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
         when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
 
@@ -366,6 +368,461 @@ class StatementCommandsTest {
                 .contains("- Truffles: All American Burger | ₹210.00")
                 .contains("- Truffles: Peri Peri Fries | ₹80.00")
                 .contains("[c] Categorize  [s] Split");
+    }
+
+    @Test
+    @DisplayName("review auto-exits cleanly when all pending transactions get auto-resolved via new mapping rules")
+    void review_whenAllPendingTxnsAutoResolved_printsMessageAndExitsCleanly() throws Exception {
+        Long stmtId = 2L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(3);
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of());
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayInputStream in = new ByteArrayInputStream("".getBytes());
+        org.jline.terminal.Terminal terminal = org.jline.terminal.TerminalBuilder.builder()
+                .streams(in, out)
+                .build();
+
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<org.jline.terminal.Terminal> terminalProvider =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(terminalProvider.getObject()).thenReturn(terminal);
+        org.springframework.test.util.ReflectionTestUtils.setField(commands, "terminalProvider", terminalProvider);
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("✓ Per new mapping rules, 3 transaction(s) got auto-resolved for this statement.")
+                .contains("All transactions are reviewed.");
+    }
+
+    @Test
+    @DisplayName("review notifies and auto-skips transactions that were auto-resolved by earlier rule saves in the session")
+    void review_whenEncounteringAutoResolvedTxn_notifiesAndAutoSkips() throws Exception {
+        Long stmtId = 3L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.TRAVEL)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+        when(reviewService.getTransaction(2L)).thenReturn(Optional.of(txn2));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayInputStream in = new ByteArrayInputStream("q\n".getBytes());
+        org.jline.terminal.Terminal terminal = org.jline.terminal.TerminalBuilder.builder()
+                .streams(in, out)
+                .build();
+
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<org.jline.terminal.Terminal> terminalProvider =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(terminalProvider.getObject()).thenReturn(terminal);
+        org.springframework.test.util.ReflectionTestUtils.setField(commands, "terminalProvider", terminalProvider);
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("⏩ Skipping [1/2] UBER")
+                .contains("auto-reviewed per rule as PURCHASE / TRAVEL")
+                .contains("[2/2]")
+                .contains("AMAZON");
+    }
+
+    @Test
+    @DisplayName("review skips auto-reviewed transactions backward symmetrically when navigating Prev")
+    void review_skipsAutoReviewedTransactionsBackward_symmetricPrev() throws Exception {
+        Long stmtId = 100L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(0);
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(150.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.TRAVEL)
+                .build();
+
+        NormalizedTransaction txn3 = NormalizedTransaction.builder()
+                .id(3L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T12:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2, txn3));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+        when(reviewService.getTransaction(2L)).thenReturn(Optional.of(txn2));
+        when(reviewService.getTransaction(3L)).thenReturn(Optional.of(txn3));
+
+        // At txn1, press 'n' (Next) -> forward skip txn2 -> lands at txn3.
+        // At txn3, press 'p' (Prev) -> backward skip txn2 -> lands at txn1.
+        // At txn1, press 'q' (Quit).
+        ByteArrayOutputStream out = mockTerminalInput("npq");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("⏩ Skipping [2/3] UBER")
+                .contains("⏪ Skipping [2/3] UBER")
+                .contains("[3/3]")
+                .contains("AMAZON")
+                .contains("✓ Progress saved");
+    }
+
+    @Test
+    @DisplayName("review navigation: pressing prev at the first transaction outputs boundary message and stays")
+    void review_navigation_atFirstTransaction_prevOutputsBoundaryMessageAndStays() throws Exception {
+        Long stmtId = 101L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(0);
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+
+        ByteArrayOutputStream out = mockTerminalInput("pq");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("[1/2]")
+                .contains("UBER")
+                .contains("Already at the first transaction")
+                .contains("✓ Progress saved");
+    }
+
+    @Test
+    @DisplayName("review navigation: skips multiple consecutive auto-reviewed transactions symmetrically")
+    void review_navigation_multipleConsecutiveAutoReviewed_skipsSymmetricallyBothDirections() throws Exception {
+        Long stmtId = 102L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(0);
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(50.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:30:00"))
+                .counterparty("COFFEE")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.FOOD)
+                .build();
+
+        NormalizedTransaction txn3 = NormalizedTransaction.builder()
+                .id(3L)
+                .statementId(stmtId)
+                .amount(75.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("SNACKS")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.FOOD)
+                .build();
+
+        NormalizedTransaction txn4 = NormalizedTransaction.builder()
+                .id(4L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T12:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2, txn3, txn4));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+        when(reviewService.getTransaction(2L)).thenReturn(Optional.of(txn2));
+        when(reviewService.getTransaction(3L)).thenReturn(Optional.of(txn3));
+        when(reviewService.getTransaction(4L)).thenReturn(Optional.of(txn4));
+
+        ByteArrayOutputStream out = mockTerminalInput("npq");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("⏩ Skipping [2/4] COFFEE")
+                .contains("⏩ Skipping [3/4] SNACKS")
+                .contains("[4/4]")
+                .contains("AMAZON")
+                .contains("⏪ Skipping [3/4] SNACKS")
+                .contains("⏪ Skipping [2/4] COFFEE")
+                .contains("[1/4]")
+                .contains("UBER");
+    }
+
+    @Test
+    @DisplayName("review navigation: when all preceding transactions are auto-reviewed, prev notifies boundary and does not underflow")
+    void review_navigation_whenAllPrecedingTxnsAutoReviewed_prevNotifiesAndStays() throws Exception {
+        Long stmtId = 103L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(0);
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.TRAVEL)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(150.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("LYFT")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.TRAVEL)
+                .build();
+
+        NormalizedTransaction txn3 = NormalizedTransaction.builder()
+                .id(3L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T12:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2, txn3));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+        when(reviewService.getTransaction(2L)).thenReturn(Optional.of(txn2));
+        when(reviewService.getTransaction(3L)).thenReturn(Optional.of(txn3));
+
+        ByteArrayOutputStream out = mockTerminalInput("pq");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("⏩ Skipping [1/3] UBER")
+                .contains("⏩ Skipping [2/3] LYFT")
+                .contains("[3/3]")
+                .contains("AMAZON")
+                .contains("Already at the first pending transaction")
+                .contains("✓ Progress saved");
+    }
+
+    @Test
+    @DisplayName("review navigation: stepping through to end completes review cleanly")
+    void review_navigation_steppingThroughToEnd_printsReviewCompleted() throws Exception {
+        Long stmtId = 104L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(0);
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+        when(reviewService.getTransaction(2L)).thenReturn(Optional.of(txn2));
+
+        ByteArrayOutputStream out = mockTerminalInput("nn");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("Skip to next")
+                .contains("[2/2]")
+                .contains("✓ Review completed")
+                .doesNotContain("transactions pending to be reviewed");
+    }
+
+    @Test
+    @DisplayName("review navigation: quitting midway prints saved progress and pending count")
+    void review_navigation_earlyQuit_printsSavedProgressAndPendingCount() throws Exception {
+        Long stmtId = 105L;
+        Statement statement = Statement.builder().id(stmtId).build();
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(statement));
+        when(reviewService.autoResolvePendingTransactionsWithRules(stmtId)).thenReturn(0);
+
+        NormalizedTransaction txn1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(stmtId)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction txn2 = NormalizedTransaction.builder()
+                .id(2L)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T11:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction txn3 = NormalizedTransaction.builder()
+                .id(3L)
+                .statementId(stmtId)
+                .amount(300.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T12:00:00"))
+                .counterparty("NETFLIX")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn1, txn2, txn3));
+        when(reviewService.getTransaction(1L)).thenReturn(Optional.of(txn1));
+        when(reviewService.getTransaction(2L)).thenReturn(Optional.of(txn2));
+
+        ByteArrayOutputStream out = mockTerminalInput("nq");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("[1/3]")
+                .contains("[2/3]")
+                .contains("✓ Progress saved")
+                .contains("⌛ [2/3] transactions pending to be reviewed");
+    }
+
+    private ByteArrayOutputStream mockTerminalInput(String input) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayInputStream in = new ByteArrayInputStream(input.getBytes());
+        org.jline.terminal.Terminal terminal = org.jline.terminal.TerminalBuilder.builder()
+                .streams(in, out)
+                .build();
+
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<org.jline.terminal.Terminal> terminalProvider =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(terminalProvider.getObject()).thenReturn(terminal);
+        org.springframework.test.util.ReflectionTestUtils.setField(commands, "terminalProvider", terminalProvider);
+        return out;
     }
 
     @Test

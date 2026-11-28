@@ -28,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,11 +46,14 @@ class ReviewServiceTest {
     @Mock
     private MappingRuleRepository mappingRuleRepository;
 
+    @Mock
+    private io.github.harshjoeyit.core.mapping.TransactionMapper transactionMapper;
+
     private ReviewService reviewService;
 
     @BeforeEach
     void setUp() {
-        reviewService = new ReviewService(statementRepository, transactionRepository, mappingRuleRepository);
+        reviewService = new ReviewService(statementRepository, transactionRepository, mappingRuleRepository, transactionMapper);
     }
 
     @Test
@@ -485,5 +489,94 @@ class ReviewServiceTest {
 
         assertThat(result).isEmpty();
         verifyNoInteractions(transactionRepository);
+    }
+
+    @Test
+    void saveRuleAndAutoResolve_savesRuleResolvesCurrentTxnAndBatchResolvesMatchingPendingTxns() {
+        Long currentTxnId = 1L;
+        Long matchingTxnId = 2L;
+        Long nonMatchingTxnId = 3L;
+        Long statementId = 100L;
+
+        NormalizedTransaction currentTxn = NormalizedTransaction.builder()
+                .id(currentTxnId)
+                .statementId(statementId)
+                .counterpartyId("swiggy@upi")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction matchingTxn = NormalizedTransaction.builder()
+                .id(matchingTxnId)
+                .statementId(statementId)
+                .counterpartyId("swiggy@upi")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction nonMatchingTxn = NormalizedTransaction.builder()
+                .id(nonMatchingTxnId)
+                .statementId(statementId)
+                .counterpartyId("uber@upi")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(transactionRepository.findById(currentTxnId)).thenReturn(Optional.of(currentTxn));
+        when(transactionRepository.findPendingReviewTransactionsByStatementId(statementId))
+                .thenReturn(List.of(currentTxn, matchingTxn, nonMatchingTxn))
+                .thenReturn(List.of(nonMatchingTxn)); // second call for statement completion check
+
+        SaveRule saveRule = SaveRule.builder()
+                .saveRuleByType(SaveRule.SaveRuleByType.COUNTERPARTY_ID)
+                .id("swiggy@upi")
+                .autoReview(true)
+                .build();
+
+        int otherResolved = reviewService.saveRuleAndAutoResolve(currentTxnId, saveRule, TxnType.PURCHASE, TxnCategory.FOOD, false);
+
+        assertThat(otherResolved).isEqualTo(1);
+        assertThat(currentTxn.getReviewStatus()).isEqualTo(TxnReviewStatus.MANUAL_REVIEWED);
+        assertThat(currentTxn.getType()).isEqualTo(TxnType.PURCHASE);
+        assertThat(currentTxn.getCategory()).isEqualTo(TxnCategory.FOOD);
+
+        assertThat(matchingTxn.getReviewStatus()).isEqualTo(TxnReviewStatus.AUTO_REVIEWED);
+        assertThat(matchingTxn.getType()).isEqualTo(TxnType.PURCHASE);
+        assertThat(matchingTxn.getCategory()).isEqualTo(TxnCategory.FOOD);
+
+        assertThat(nonMatchingTxn.getReviewStatus()).isEqualTo(TxnReviewStatus.PENDING);
+
+        verify(mappingRuleRepository).saveByCounterpartyId(eq("swiggy@upi"), any(MappingRule.class), eq(false));
+        verify(transactionRepository).saveTransaction(currentTxn);
+        verify(transactionRepository).saveTransaction(matchingTxn);
+    }
+
+    @Test
+    void autoResolvePendingTransactionsWithRules_whenMatchingAutoReviewRules_resolvesAndSavesTxns() {
+        Long statementId = 200L;
+        NormalizedTransaction pending1 = NormalizedTransaction.builder()
+                .id(1L)
+                .statementId(statementId)
+                .counterpartyId("zomato@upi")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction enriched1 = pending1.toBuilder()
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.FOOD)
+                .reviewStatus(TxnReviewStatus.AUTO_REVIEWED)
+                .build();
+
+        when(transactionRepository.findPendingReviewTransactionsByStatementId(statementId))
+                .thenReturn(List.of(pending1))
+                .thenReturn(Collections.emptyList());
+
+        when(transactionMapper.enrich(List.of(pending1))).thenReturn(List.of(enriched1));
+
+        Statement statement = Statement.builder().id(statementId).reviewStatus(StatementReviewStatus.PENDING_REVIEW).build();
+        when(statementRepository.findById(statementId)).thenReturn(Optional.of(statement));
+
+        int resolved = reviewService.autoResolvePendingTransactionsWithRules(statementId);
+
+        assertThat(resolved).isEqualTo(1);
+        verify(transactionRepository).saveTransaction(enriched1);
+        verify(statementRepository).saveStatement(any(Statement.class));
     }
 }
