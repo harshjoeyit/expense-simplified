@@ -7,7 +7,7 @@ profiles:
         columns:
           # Key: User-Defined. CSV Column Header
           # Value: Dictates which piece of data to pull from Transaction.
-          #     Canonical tokens: title, myshare, total_amount, date, category, source, id, direction, instrument, statement_id, remarks, reference, mode, type
+          # Canonical tokens: title, lend_borrow_status, myshare, total_amount, date, category, source, id, direction, instrument, statement_id, remarks, reference, mode, type
 
           "Title": "title"                  # CSV Header = "Title",              Data = title fallback logic
           "Amount": "myshare"               # CSV Header = "Amount",             Data = txn.getMyShare()
@@ -30,6 +30,7 @@ profiles:
       lend_or_borrowed:
         columns:
           "Title": "title"
+          "Status": "lend_borrow_status"
           "Amount": "myshare"
           "Date": "date"
           "Source": "source"

@@ -257,6 +257,7 @@ public class CsvExportService {
     ) throws UnsupportedOperationException {
         return switch (token.toLowerCase()) {
             case "title" -> txnTitle(txn);
+            case "lend_borrow_status" -> lendOrBorrowStatus(txn);
             case "myshare" -> String.valueOf(myShareAmount(txn, exportType));
             case "total_amount" -> String.valueOf(totalAmount(txn, exportType));
             case "date" -> txn.getDatetime() != null ? dateTimeFormatter.format(txn.getDatetime()) : "";
@@ -304,6 +305,17 @@ public class CsvExportService {
     private double myShareAmount(NormalizedTransaction txn, ExportType exportType) {
         double amount = txn.getMyShare() != null ? txn.getMyShare() : txn.getAmount();
         return applySign(amount, txn.getDirection(), exportType);
+    }
+
+    private String lendOrBorrowStatus(NormalizedTransaction txn) {
+        if (txn.getType() == null) {
+            return "";
+        }
+        return switch (txn.getType()) {
+            case LEND, BORROW -> "Pending";
+            case LEND_REPAYMENT, BORROW_REPAYMENT -> "Settled";
+            default -> "";
+        };
     }
 
     private double totalAmount(NormalizedTransaction txn, ExportType exportType) {

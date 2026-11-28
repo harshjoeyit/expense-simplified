@@ -69,6 +69,7 @@ class CsvExportServiceTest {
 
         LinkedHashMap<String, String> lendCols = new LinkedHashMap<>();
         lendCols.put("Title", "title");
+        lendCols.put("Status", "lend_borrow_status");
         lendCols.put("Amount", "myshare");
         lendCols.put("Date", "date");
         lendCols.put("Source", "source");
@@ -216,9 +217,10 @@ class CsvExportServiceTest {
 
         // Verify LEND_OR_BORROWED CSV
         List<String> lendLines = Files.readAllLines(lendFile);
-        assertThat(lendLines.get(0)).isEqualTo("Title,Amount,Date,Source,Type,Txn Id");
+        assertThat(lendLines.get(0)).isEqualTo("Title,Status,Amount,Date,Source,Type,Txn Id");
         assertThat(lendLines).anySatisfy(line -> {
             assertThat(line).contains("Lent for dinner");
+            assertThat(line).contains("Pending");
             assertThat(line).contains("1500.0");
             assertThat(line).contains("Rohit");
             assertThat(line).contains("LEND");
@@ -226,6 +228,7 @@ class CsvExportServiceTest {
         });
         assertThat(lendLines).anySatisfy(line -> {
             assertThat(line).contains("Aman");
+            assertThat(line).contains("Pending");
             assertThat(line).contains("2000.0");
             assertThat(line).contains("BORROW");
             assertThat(line).contains(borrow.getId().toString());
@@ -611,6 +614,58 @@ class CsvExportServiceTest {
         List<String> lines = Files.readAllLines(purchaseFile);
         assertThat(lines).hasSize(2); // Header + refund
         assertThat(lines.get(1)).contains("-300.0");
+    }
+
+    @Test
+    void shouldExportLendAndBorrowStatusPendingAndSettled() throws IOException {
+        NormalizedTransaction lend = createTxn(statementId, TxnType.LEND, null, 1000.0,
+                TxnDirection.DEBIT, LocalDateTime.of(2026, 10, 1, 10, 0),
+                "Friend A", null, null, "Lent for trip", TxnReviewStatus.MANUAL_REVIEWED);
+
+        NormalizedTransaction borrow = createTxn(statementId, TxnType.BORROW, null, 500.0,
+                TxnDirection.CREDIT, LocalDateTime.of(2026, 10, 2, 11, 0),
+                "Friend B", null, null, "Borrowed for fuel", TxnReviewStatus.MANUAL_REVIEWED);
+
+        NormalizedTransaction lendRepayment = createTxn(statementId, TxnType.LEND_REPAYMENT, null, 1000.0,
+                TxnDirection.CREDIT, LocalDateTime.of(2026, 10, 3, 12, 0),
+                "Friend A", null, null, "Trip money returned", TxnReviewStatus.MANUAL_REVIEWED);
+
+        NormalizedTransaction borrowRepayment = createTxn(statementId, TxnType.BORROW_REPAYMENT, null, 500.0,
+                TxnDirection.DEBIT, LocalDateTime.of(2026, 10, 4, 13, 0),
+                "Friend B", null, null, "Fuel money repaid", TxnReviewStatus.MANUAL_REVIEWED);
+
+        transactionRepository.saveTransactions(List.of(lend, borrow, lendRepayment, borrowRepayment));
+
+        CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
+        exportService.export(input, "default", tempDir.toString());
+
+        Path lendFile;
+        try (Stream<Path> stream = Files.list(tempDir)) {
+            lendFile = stream.filter(p -> p.getFileName().toString().startsWith("LEND_OR_BORROWED_")).findFirst().orElseThrow();
+        }
+
+        List<String> lines = Files.readAllLines(lendFile);
+        assertThat(lines.get(0)).isEqualTo("Title,Status,Amount,Date,Source,Type,Txn Id");
+        assertThat(lines).anySatisfy(line -> {
+            assertThat(line).contains("Lent for trip");
+            assertThat(line).contains("Pending");
+            assertThat(line).contains("LEND");
+        });
+        assertThat(lines).anySatisfy(line -> {
+            assertThat(line).contains("Borrowed for fuel");
+            assertThat(line).contains("Pending");
+            assertThat(line).contains("BORROW");
+        });
+        assertThat(lines).anySatisfy(line -> {
+            assertThat(line).contains("Trip money returned");
+            assertThat(line).contains("Settled");
+            assertThat(line).contains("LEND_REPAYMENT");
+        });
+        assertThat(lines).anySatisfy(line -> {
+            assertThat(line).contains("Fuel money repaid");
+            assertThat(line).contains("Settled");
+            assertThat(line).contains("BORROW_REPAYMENT");
+        });
     }
 
     private NormalizedTransaction createTxn(Long stmtId, TxnType type, TxnCategory category, double amount,
