@@ -557,6 +557,62 @@ class CsvExportServiceTest {
         assertThat(result.exportedTxns()).isEqualTo(1);
     }
 
+    @Test
+    void shouldExportRefundsAsNegativeAmountInPurchaseTracker() throws IOException {
+        NormalizedTransaction purchase = createTxn(statementId, TxnType.PURCHASE, TxnCategory.FOOD, 1000.0,
+                TxnDirection.DEBIT, LocalDateTime.of(2026, 10, 5, 12, 0),
+                "Swiggy", "SWIGGY-1", null, "Lunch", TxnReviewStatus.MANUAL_REVIEWED);
+
+        NormalizedTransaction refund = createTxn(statementId, TxnType.REFUND, TxnCategory.FOOD, 400.0,
+                TxnDirection.CREDIT, LocalDateTime.of(2026, 10, 6, 15, 0),
+                "Swiggy", "SWIGGY-1", null, "Item refund", TxnReviewStatus.MANUAL_REVIEWED);
+
+        transactionRepository.saveTransactions(List.of(purchase, refund));
+
+        CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
+        exportService.export(input, "default", tempDir.toString());
+
+        Path purchaseFile;
+        try (Stream<Path> stream = Files.list(tempDir)) {
+            purchaseFile = stream.filter(p -> p.getFileName().toString().startsWith("PURCHASE_")).findFirst().orElseThrow();
+        }
+
+        List<String> lines = Files.readAllLines(purchaseFile);
+        assertThat(lines).hasSize(3); // Header + purchase + refund
+        // Purchase (Debit) is positive
+        assertThat(lines).anySatisfy(line -> {
+            assertThat(line).contains("Lunch");
+            assertThat(line).contains("1000.0");
+        });
+        // Refund (Credit) is negative
+        assertThat(lines).anySatisfy(line -> {
+            assertThat(line).contains("Item refund");
+            assertThat(line).contains("-400.0");
+        });
+    }
+
+    @Test
+    void shouldExportSplitRefundsWithNegativeMyShareInPurchaseTracker() throws IOException {
+        NormalizedTransaction refund = createTxn(statementId, TxnType.REFUND, TxnCategory.SHOPPING, 600.0,
+                TxnDirection.CREDIT, LocalDateTime.of(2026, 10, 7, 10, 0),
+                "Amazon", "AMZN-1", null, "Group order refund", TxnReviewStatus.MANUAL_REVIEWED);
+        refund.setMyShare(300.0);
+
+        transactionRepository.saveTransactions(List.of(refund));
+
+        CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
+        exportService.export(input, "default", tempDir.toString());
+
+        Path purchaseFile;
+        try (Stream<Path> stream = Files.list(tempDir)) {
+            purchaseFile = stream.filter(p -> p.getFileName().toString().startsWith("PURCHASE_")).findFirst().orElseThrow();
+        }
+
+        List<String> lines = Files.readAllLines(purchaseFile);
+        assertThat(lines).hasSize(2); // Header + refund
+        assertThat(lines.get(1)).contains("-300.0");
+    }
+
     private NormalizedTransaction createTxn(Long stmtId, TxnType type, TxnCategory category, double amount,
                                            TxnDirection dir, LocalDateTime datetime, String counterparty,
                                            String counterpartyId, String userComment, String reviewRemarks,

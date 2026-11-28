@@ -99,36 +99,36 @@ public class CsvExportService {
         List<Path> exportedFiles = new ArrayList<>();
 
         if (exportProfile.isMulti()) {
-            Path purchase = writeFile(outputDirToUse, ExportType.PURCHASE.toString(),
+            Path purchase = writeFile(outputDirToUse, ExportType.PURCHASE,
                     exportProfile.multi().purchase(),
                     filterByExportType(eligibleTransactions, ExportType.PURCHASE), exportProfile.categoryMapping(),
-                    true, dateTimeFormatter);
+                    dateTimeFormatter);
             if (purchase != null) exportedFiles.add(purchase);
 
-            Path income = writeFile(outputDirToUse, ExportType.INCOME.toString(),
+            Path income = writeFile(outputDirToUse, ExportType.INCOME,
                     exportProfile.multi().income(),
                     filterByExportType(eligibleTransactions, ExportType.INCOME), exportProfile.categoryMapping(),
-                    true, dateTimeFormatter);
+                    dateTimeFormatter);
             if (income != null) exportedFiles.add(income);
 
-            Path invest = writeFile(outputDirToUse, ExportType.INVEST.toString(),
+            Path invest = writeFile(outputDirToUse, ExportType.INVEST,
                     exportProfile.multi().investment(),
                     filterByExportType(eligibleTransactions, ExportType.INVEST), exportProfile.categoryMapping(),
-                    true, dateTimeFormatter);
+                    dateTimeFormatter);
             if (invest != null) exportedFiles.add(invest);
 
             if (exportProfile.multi().lendOrBorrowed() != null) {
-                Path lend = writeFile(outputDirToUse, ExportType.LEND_OR_BORROWED.toString(),
+                Path lend = writeFile(outputDirToUse, ExportType.LEND_OR_BORROWED,
                         exportProfile.multi().lendOrBorrowed(),
                         filterByExportType(eligibleTransactions, ExportType.LEND_OR_BORROWED), exportProfile.categoryMapping(),
-                        true, dateTimeFormatter);
+                        dateTimeFormatter);
                 if (lend != null) exportedFiles.add(lend);
             }
         } else {
-            Path single = writeFile(outputDirToUse, ExportType.CONSOLIDATED.toString(),
+            Path single = writeFile(outputDirToUse, ExportType.CONSOLIDATED,
                     exportProfile.single(),
                     eligibleTransactions, exportProfile.categoryMapping(),
-                    false, dateTimeFormatter);
+                    dateTimeFormatter);
             if (single != null) exportedFiles.add(single);
         }
 
@@ -184,16 +184,16 @@ public class CsvExportService {
     }
 
     // Write to the export file
-    private Path writeFile(String outputDir, String fileNamePrefix, ExportConfig.ColumnMappingConfig columnMappingConfig,
+    private Path writeFile(String outputDir, ExportType exportType, ExportConfig.ColumnMappingConfig columnMappingConfig,
                            List<NormalizedTransaction> transactions, Map<TxnCategory, String> categoryMapping,
-                           boolean useAbsAmount, DateTimeFormatter dateTimeFormatter) {
+                           DateTimeFormatter dateTimeFormatter) {
 
         if (transactions.isEmpty()) {
-            log.warn("No {} transactions found", fileNamePrefix);
+            log.warn("No {} transactions found", exportType);
             return null;
         }
 
-        Path outputFilePath = createFile(fileNamePrefix, outputDir);
+        Path outputFilePath = createFile(exportType.toString(), outputDir);
         String []header = columnMappingConfig.columns().keySet().toArray(new String[0]);
 
         // Configure the CSV format and define column headers
@@ -210,7 +210,7 @@ public class CsvExportService {
                 List<String> row = new ArrayList<>();
 
                 for (String token : columnMappingConfig.columns().values()) {
-                    row.add(getTransactionDataByToken(token, txn, categoryMapping, useAbsAmount, dateTimeFormatter));
+                    row.add(getTransactionDataByToken(token, txn, categoryMapping, exportType, dateTimeFormatter));
                 }
                 // Write the row
                 csvPrinter.printRecord(row);
@@ -253,12 +253,12 @@ public class CsvExportService {
     private String getTransactionDataByToken(
             String token, NormalizedTransaction txn,
             Map<TxnCategory, String> categoryMapping,
-            boolean useAbsAmount, DateTimeFormatter dateTimeFormatter
+            ExportType exportType, DateTimeFormatter dateTimeFormatter
     ) throws UnsupportedOperationException {
         return switch (token.toLowerCase()) {
             case "title" -> txnTitle(txn);
-            case "myshare" -> String.valueOf(txnAmount(txn, useAbsAmount));
-            case "total_amount" -> String.valueOf(totalAmount(txn, useAbsAmount));
+            case "myshare" -> String.valueOf(txnAmount(txn, exportType));
+            case "total_amount" -> String.valueOf(totalAmount(txn, exportType));
             case "date" -> txn.getDatetime() != null ? dateTimeFormatter.format(txn.getDatetime()) : "";
             case "category" -> userDefinedCategory(categoryMapping, txn.getCategory());
             case "source" -> txn.getCounterparty() != null ? txn.getCounterparty() : "";
@@ -301,24 +301,25 @@ public class CsvExportService {
         return categoryMapping.get(category);
     }
 
-    private double txnAmount(NormalizedTransaction txn, boolean useAbsAmount) {
+    private double txnAmount(NormalizedTransaction txn, ExportType exportType) {
         double amount = txn.getMyShare() != null ? txn.getMyShare() : txn.getAmount();
-        if (useAbsAmount) {
-            return amount;
-        }
-
-        return txn.getDirection().equals(TxnDirection.CREDIT)
-                  ? amount
-                  : -1 * amount;
+        return applySign(amount, txn.getDirection(), exportType);
     }
 
-    private double totalAmount(NormalizedTransaction txn, boolean useAbsAmount) {
-        if (useAbsAmount) {
-            return txn.getAmount(); // txn always stores absolute amount
-        }
+    private double totalAmount(NormalizedTransaction txn, ExportType exportType) {
+        return applySign(txn.getAmount(), txn.getDirection(), exportType);
+    }
 
-        return txn.getDirection().equals(TxnDirection.CREDIT)
-                ? txn.getAmount()
-                : -1 * txn.getAmount();
+    private double applySign(double amount, TxnDirection direction, ExportType exportType) {
+        if (exportType == ExportType.PURCHASE) {
+            // Expense tracker: Purchases (Debit) are positive (+), Refunds (Credit) are negative (-)
+            return direction == TxnDirection.CREDIT ? -1 * amount : amount;
+        }
+        if (exportType == ExportType.CONSOLIDATED) {
+            // Bank cashflow convention: Inflows (Credit) are positive (+), Outflows (Debit) are negative (-)
+            return direction == TxnDirection.CREDIT ? amount : -1 * amount;
+        }
+        // Specific single-purpose files (INCOME, INVEST, etc.): positive magnitude
+        return amount;
     }
 }
