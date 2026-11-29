@@ -1,0 +1,104 @@
+package io.github.harshjoeyit.settings.model;
+
+import lombok.Getter;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+@Getter
+public enum AppSettingKey {
+
+    DEFAULT_EXPORT_DIR(
+            "default_export_dir",
+            "Default directory path for exported files",
+            null,
+            AppSettingKey::validateNonBlank
+    ),
+    DEFAULT_EXPORT_PROFILE(
+            "default_export_profile",
+            "Default export profile when --profile is omitted",
+            "default",
+            AppSettingKey::validateNonBlank
+    ),
+    CURRENCY_SYMBOL(
+            "currency_symbol",
+            "Currency symbol displayed in tables and prompts",
+            "₹",
+            AppSettingKey::validateNonBlank
+    ),
+    CURRENCY_CODE(
+            "currency_code",
+            "Standard 3-letter currency code (e.g. INR, USD, EUR)",
+            "INR",
+            AppSettingKey::validateCurrencyCode
+    ),
+    STATEMENTS_LIST_LIMIT(
+            "statements_list_limit",
+            "Default number of statements shown by statements command",
+            "3",
+            AppSettingKey::validatePositiveInteger
+    );
+
+    private final String key;
+    private final String description;
+    private final String defaultValue;
+    private final Consumer<String> validator;
+
+    AppSettingKey(String key, String description, String defaultValue, Consumer<String> validator) {
+        this.key = key;
+        this.description = description;
+        this.defaultValue = defaultValue;
+        this.validator = validator;
+    }
+
+    public void validate(String value) {
+        if (validator != null) {
+            validator.accept(value);
+        }
+    }
+
+    public static Optional<AppSettingKey> fromKey(String keyStr) {
+        if (keyStr == null || keyStr.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = keyStr.trim();
+        for (AppSettingKey k : values()) {
+            if (k.getKey().equalsIgnoreCase(trimmed)) {
+                return Optional.of(k);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public static List<String> allKeys() {
+        return Arrays.stream(values()).map(AppSettingKey::getKey).toList();
+    }
+
+    private static void validateNonBlank(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException("Setting value must not be blank");
+        }
+    }
+
+    private static void validateCurrencyCode(String value) {
+        validateNonBlank(value);
+        String trimmed = value.trim();
+        if (!trimmed.matches("^[a-zA-Z]{3}$")) {
+            throw new IllegalArgumentException("Currency code must be a 3-letter ISO code (e.g. INR, USD, EUR)");
+        }
+    }
+
+    private static void validatePositiveInteger(String value) {
+        validateNonBlank(value);
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            if (parsed <= 0) {
+                throw new IllegalArgumentException("Value must be a positive integer greater than 0");
+            }
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Value must be a valid integer, got: " + value);
+        }
+    }
+}

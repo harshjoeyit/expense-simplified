@@ -34,7 +34,7 @@ class DatabaseMigrationTest {
                 }
             }
             System.out.println("Created tables in SQLite: " + tables);
-            assertThat(tables).contains("statements", "transactions", "transaction_splits", "mapping_rules", "friends", "transaction_items");
+            assertThat(tables).contains("statements", "transactions", "transaction_splits", "mapping_rules", "friends", "transaction_items", "app_settings");
         }
     }
 
@@ -56,6 +56,18 @@ class DatabaseMigrationTest {
                             "VALUES (9999, 1, 'Ankit', 50.0, 'EQUAL', 'PENDING', '2026-11-27T10:00:00', '2026-11-27T10:00:00')")
             ).isInstanceOf(java.sql.SQLException.class)
              .hasMessageContaining("UNIQUE constraint failed");
+        }
+    }
+
+    @Test
+    void appSettingsTableHasExpectedColumns() throws Exception {
+        try (Connection conn = dataSource.getConnection();
+             ResultSet rs = conn.getMetaData().getColumns(null, null, "app_settings", "%")) {
+            List<String> columns = new ArrayList<>();
+            while (rs.next()) {
+                columns.add(rs.getString("COLUMN_NAME"));
+            }
+            assertThat(columns).contains("setting_key", "setting_value", "description", "created_at", "updated_at");
         }
     }
 }

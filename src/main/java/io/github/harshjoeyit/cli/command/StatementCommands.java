@@ -25,6 +25,8 @@ import io.github.harshjoeyit.model.StatementImportResult;
 import io.github.harshjoeyit.service.InstrumentService;
 import io.github.harshjoeyit.service.ReviewService;
 import io.github.harshjoeyit.service.StatementService;
+import io.github.harshjoeyit.settings.model.AppSettingKey;
+import io.github.harshjoeyit.settings.service.SettingsService;
 import lombok.extern.slf4j.Slf4j;
 import org.jline.keymap.BindingReader;
 import org.jline.keymap.KeyMap;
@@ -60,6 +62,7 @@ public class StatementCommands extends AbstractShellComponent {
     private final SplitPromptHelper splitPromptHelper;
     private final TerminalPromptHelper promptHelper;
     private final EnrichmentService enrichmentService;
+    private final SettingsService settingsService;
 
     public StatementCommands(
             StatementService statementService,
@@ -68,7 +71,8 @@ public class StatementCommands extends AbstractShellComponent {
             CsvExportService csvExportService,
             SplitPromptHelper splitPromptHelper,
             TerminalPromptHelper promptHelper,
-            EnrichmentService enrichmentService) {
+            EnrichmentService enrichmentService,
+            SettingsService settingsService) {
         this.statementService = statementService;
         this.instrumentService = instrumentService;
         this.reviewService = reviewService;
@@ -76,6 +80,7 @@ public class StatementCommands extends AbstractShellComponent {
         this.splitPromptHelper = splitPromptHelper;
         this.promptHelper = promptHelper;
         this.enrichmentService = enrichmentService;
+        this.settingsService = settingsService;
     }
 
     @Command(
@@ -88,17 +93,18 @@ public class StatementCommands extends AbstractShellComponent {
         List<StatementService.StatementSummary> summaries = statementService.getStatementSummaries(limit);
 
         if (summaries.isEmpty()) {
-            return "No statements found. Use 'parse' command to import a statement.";
+            return "No statements found. Use 'import' command to import a statement.";
         }
 
         return renderStatementsTable(summaries);
     }
 
     @Command(
-            command = "parse",
-            description = "Parse statement"
+            command = "import",
+            alias = "parse",
+            description = "Import statement"
     )
-    public String parse(
+    public String importStatement(
             @Option(longNames = "file", shortNames = 'f', required = true, description = "Absolute path to statement file: /Users/tminus1/Downloads/statement.csv") File file,
             @Option(longNames = "instrument", shortNames = 'i', required = true, description = "Instrument: Banks account, credit card identifier") String instrumentId
     ) {
@@ -177,9 +183,13 @@ public class StatementCommands extends AbstractShellComponent {
 
             return sb.toString();
         } catch (Exception e) {
-            log.error("Error parsing statement", e);
-            return "Error parsing statement: " + e.getMessage();
+            log.error("Error importing statement", e);
+            return "Error importing statement: " + e.getMessage();
         }
+    }
+
+    public String parse(File file, String instrumentId) {
+        return importStatement(file, instrumentId);
     }
 
     @Command(
@@ -439,6 +449,25 @@ public class StatementCommands extends AbstractShellComponent {
             return "Either statement Id or time window [from, to] required";
         }
 
+        String effectiveOutputDir = outputDir;
+        if (effectiveOutputDir == null || effectiveOutputDir.isBlank()) {
+            Optional<String> defaultDir = settingsService.getSetting("default_export_dir");
+            if (defaultDir.isPresent() && !defaultDir.get().isBlank()) {
+                effectiveOutputDir = defaultDir.get().trim();
+            } else {
+                Optional<String> prompted = promptString("Enter default export directory:", "./export");
+                String chosenDir = prompted.filter(s -> !s.isBlank()).orElse("./export").trim();
+                settingsService.setSetting(AppSettingKey.DEFAULT_EXPORT_DIR, chosenDir);
+                Terminal terminal = safeGetTerminal();
+                if (terminal != null) {
+                    PrintWriter writer = terminal.writer();
+                    writer.println("✓ Default export directory saved to settings.");
+                    terminal.flush();
+                }
+                effectiveOutputDir = chosenDir;
+            }
+        }
+
         CsvExportInput input = CsvExportInput.builder()
                 .statementId(statementId)
                 .periodStartDate(periodStartDate)
@@ -466,7 +495,7 @@ public class StatementCommands extends AbstractShellComponent {
             }
 
             // Export
-            CsvExportResult exportResult = csvExportService.export(input, profile, outputDir);
+            CsvExportResult exportResult = csvExportService.export(input, profile, effectiveOutputDir);
             if (exportResult.exportedFiles().isEmpty()) {
                 return "No reviewed transactions found to export.";
             }

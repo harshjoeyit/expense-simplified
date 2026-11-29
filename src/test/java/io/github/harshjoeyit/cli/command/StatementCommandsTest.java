@@ -22,6 +22,8 @@ import io.github.harshjoeyit.model.StatementImportResult;
 import io.github.harshjoeyit.service.InstrumentService;
 import io.github.harshjoeyit.service.ReviewService;
 import io.github.harshjoeyit.service.StatementService;
+import io.github.harshjoeyit.settings.model.AppSettingKey;
+import io.github.harshjoeyit.settings.service.SettingsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,6 +59,7 @@ class StatementCommandsTest {
     @Mock private SplitPromptHelper splitPromptHelper;
     @Mock private TerminalPromptHelper promptHelper;
     @Mock private EnrichmentService enrichmentService;
+    @Mock private SettingsService settingsService;
 
     private StatementCommands commands;
 
@@ -68,7 +72,8 @@ class StatementCommandsTest {
                 csvExportService,
                 splitPromptHelper,
                 promptHelper,
-                enrichmentService
+                enrichmentService,
+                settingsService
         );
     }
 
@@ -277,6 +282,39 @@ class StatementCommandsTest {
         String output = commands.export(stmtId, null, null, "default", "./export", false);
 
         assertThat(output).isEqualTo("Export cancelled.");
+    }
+
+    @Test
+    @DisplayName("export when outputDir is null uses default_export_dir from settings")
+    void export_whenOutputDirNullAndDefaultSettingPresent_usesDefaultDirFromSettings() {
+        Long stmtId = 1L;
+        Path fakeExport = Path.of("./custom-export/PURCHASE_123.csv");
+        when(settingsService.getSetting("default_export_dir")).thenReturn(Optional.of("./custom-export"));
+        when(csvExportService.exportPreflight(any())).thenReturn(new ExportPreflightResult(1, Map.of()));
+        when(csvExportService.export(any(), eq("default"), eq("./custom-export")))
+                .thenReturn(new CsvExportResult(1, Map.of(), List.of(fakeExport)));
+
+        String output = commands.export(stmtId, null, null, "default", null, true);
+
+        assertThat(output).contains("Export completed successfully:");
+        verify(csvExportService).export(any(), eq("default"), eq("./custom-export"));
+    }
+
+    @Test
+    @DisplayName("export when outputDir is null and default setting absent prompts user and saves setting")
+    void export_whenOutputDirNullAndDefaultSettingAbsent_promptsAndSavesDefaultSetting() {
+        Long stmtId = 1L;
+        Path fakeExport = Path.of("./export/PURCHASE_123.csv");
+        when(settingsService.getSetting("default_export_dir")).thenReturn(Optional.empty());
+        when(csvExportService.exportPreflight(any())).thenReturn(new ExportPreflightResult(1, Map.of()));
+        when(csvExportService.export(any(), eq("default"), eq("./export")))
+                .thenReturn(new CsvExportResult(1, Map.of(), List.of(fakeExport)));
+
+        String output = commands.export(stmtId, null, null, "default", null, true);
+
+        assertThat(output).contains("Export completed successfully:");
+        verify(settingsService).setSetting(AppSettingKey.DEFAULT_EXPORT_DIR, "./export");
+        verify(csvExportService).export(any(), eq("default"), eq("./export"));
     }
 
     @Test
@@ -878,5 +916,27 @@ class StatementCommandsTest {
                         "LEND_REPAYMENT",
                         "SWEEP_IN"
                 );
+    }
+
+    @Test
+    @DisplayName("listStatements when no statements found instructs user to use import command")
+    void listStatements_whenEmpty_returnsPromptToImport() {
+        when(statementService.getStatementSummaries(3)).thenReturn(List.of());
+
+        String output = commands.listStatements(3);
+
+        assertThat(output).isEqualTo("No statements found. Use 'import' command to import a statement.");
+    }
+
+    @Test
+    @DisplayName("importStatement method has Command annotation with command='import' and alias='parse'")
+    void importStatement_hasCommandAnnotationWithImportAndParseAlias() throws Exception {
+        var method = StatementCommands.class.getMethod("importStatement", File.class, String.class);
+        org.springframework.shell.command.annotation.Command annotation =
+                method.getAnnotation(org.springframework.shell.command.annotation.Command.class);
+
+        assertThat(annotation).isNotNull();
+        assertThat(annotation.command()).containsExactly("import");
+        assertThat(annotation.alias()).containsExactly("parse");
     }
 }

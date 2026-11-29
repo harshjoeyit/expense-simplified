@@ -96,36 +96,39 @@ public class CsvExportService {
         List<NormalizedTransaction> eligibleTransactions = exclusionResult.eligibleTxns();
 
         String outputDirToUse = outputDir != null && !outputDir.isBlank() ? outputDir : DEFAULT_EXPORT_DIR;
+        String subfolderName = buildSubfolderName(csvExportInput);
+        Path exportSubfolder = Path.of(outputDirToUse, subfolderName);
+        String targetDir = exportSubfolder.toString();
         List<Path> exportedFiles = new ArrayList<>();
 
         if (exportProfile.isMulti()) {
-            Path purchase = writeFile(outputDirToUse, ExportType.PURCHASE,
+            Path purchase = writeFile(targetDir, ExportType.PURCHASE,
                     exportProfile.multi().purchase(),
                     filterByExportType(eligibleTransactions, ExportType.PURCHASE), exportProfile.categoryMapping(),
                     dateTimeFormatter);
             if (purchase != null) exportedFiles.add(purchase);
 
-            Path income = writeFile(outputDirToUse, ExportType.INCOME,
+            Path income = writeFile(targetDir, ExportType.INCOME,
                     exportProfile.multi().income(),
                     filterByExportType(eligibleTransactions, ExportType.INCOME), exportProfile.categoryMapping(),
                     dateTimeFormatter);
             if (income != null) exportedFiles.add(income);
 
-            Path invest = writeFile(outputDirToUse, ExportType.INVEST,
+            Path invest = writeFile(targetDir, ExportType.INVEST,
                     exportProfile.multi().investment(),
                     filterByExportType(eligibleTransactions, ExportType.INVEST), exportProfile.categoryMapping(),
                     dateTimeFormatter);
             if (invest != null) exportedFiles.add(invest);
 
             if (exportProfile.multi().lendOrBorrowed() != null) {
-                Path lend = writeFile(outputDirToUse, ExportType.LEND_OR_BORROWED,
+                Path lend = writeFile(targetDir, ExportType.LEND_OR_BORROWED,
                         exportProfile.multi().lendOrBorrowed(),
                         filterByExportType(eligibleTransactions, ExportType.LEND_OR_BORROWED), exportProfile.categoryMapping(),
                         dateTimeFormatter);
                 if (lend != null) exportedFiles.add(lend);
             }
         } else {
-            Path single = writeFile(outputDirToUse, ExportType.CONSOLIDATED,
+            Path single = writeFile(targetDir, ExportType.CONSOLIDATED,
                     exportProfile.single(),
                     eligibleTransactions, exportProfile.categoryMapping(),
                     dateTimeFormatter);
@@ -134,6 +137,14 @@ public class CsvExportService {
 
         int exportedTxnsCount = exportedFiles.isEmpty() ? 0 : eligibleTransactions.size();
         return new CsvExportResult(exportedTxnsCount, exclusionResult.excludedTxns(), exportedFiles);
+    }
+
+    String buildSubfolderName(CsvExportInput csvExportInput) {
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss"));
+        if (csvExportInput.statementId() != null) {
+            return String.format("%s_statement_%s", timestamp, csvExportInput.statementId());
+        }
+        return String.format("%s_export_%s_to_%s", timestamp, csvExportInput.periodStartDate(), csvExportInput.periodEndDate());
     }
 
     // Find the transactions per provided export input

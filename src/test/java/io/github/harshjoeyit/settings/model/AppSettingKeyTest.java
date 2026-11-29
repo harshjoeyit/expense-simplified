@@ -1,0 +1,80 @@
+package io.github.harshjoeyit.settings.model;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class AppSettingKeyTest {
+
+    @Test
+    void fromKey_findsKeyCaseInsensitive() {
+        assertThat(AppSettingKey.fromKey("currency_code")).contains(AppSettingKey.CURRENCY_CODE);
+        assertThat(AppSettingKey.fromKey("CURRENCY_CODE")).contains(AppSettingKey.CURRENCY_CODE);
+        assertThat(AppSettingKey.fromKey("Currency_Code")).contains(AppSettingKey.CURRENCY_CODE);
+        assertThat(AppSettingKey.fromKey("unknown_key")).isEmpty();
+        assertThat(AppSettingKey.fromKey(null)).isEmpty();
+        assertThat(AppSettingKey.fromKey("")).isEmpty();
+    }
+
+    @Test
+    void validateCurrencyCode_validCodesPass() {
+        AppSettingKey.CURRENCY_CODE.validate("INR");
+        AppSettingKey.CURRENCY_CODE.validate("USD");
+        AppSettingKey.CURRENCY_CODE.validate("eur");
+    }
+
+    @Test
+    void validateCurrencyCode_invalidCodesThrowException() {
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_CODE.validate("123"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("3-letter ISO code");
+
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_CODE.validate("IN"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_CODE.validate("INRR"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_CODE.validate(""))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validatePositiveInteger_validIntsPass() {
+        AppSettingKey.STATEMENTS_LIST_LIMIT.validate("1");
+        AppSettingKey.STATEMENTS_LIST_LIMIT.validate("10");
+        AppSettingKey.STATEMENTS_LIST_LIMIT.validate("100");
+    }
+
+    @Test
+    void validatePositiveInteger_invalidIntsThrowException() {
+        assertThatThrownBy(() -> AppSettingKey.STATEMENTS_LIST_LIMIT.validate("0"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("positive integer greater than 0");
+
+        assertThatThrownBy(() -> AppSettingKey.STATEMENTS_LIST_LIMIT.validate("-5"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> AppSettingKey.STATEMENTS_LIST_LIMIT.validate("abc"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validateNonBlank_validStringsPass() {
+        AppSettingKey.CURRENCY_SYMBOL.validate("₹");
+        AppSettingKey.CURRENCY_SYMBOL.validate("$");
+    }
+
+    @Test
+    void validateNonBlank_blankStringsThrowException() {
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_SYMBOL.validate(""))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_SYMBOL.validate("   "))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> AppSettingKey.CURRENCY_SYMBOL.validate(null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}

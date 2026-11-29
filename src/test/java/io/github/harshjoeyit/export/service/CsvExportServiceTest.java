@@ -162,13 +162,10 @@ class CsvExportServiceTest {
 
         // When
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, "default", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
 
         // Then: 4 files should be created (PURCHASE, INCOME, INVEST, LEND_OR_BORROWED)
-        List<Path> createdFiles;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            createdFiles = stream.toList();
-        }
+        List<Path> createdFiles = result.exportedFiles();
 
         assertThat(createdFiles).hasSize(4);
 
@@ -176,6 +173,13 @@ class CsvExportServiceTest {
         Path incomeFile = createdFiles.stream().filter(p -> p.getFileName().toString().startsWith("INCOME_")).findFirst().orElseThrow();
         Path investFile = createdFiles.stream().filter(p -> p.getFileName().toString().startsWith("INVEST_")).findFirst().orElseThrow();
         Path lendFile = createdFiles.stream().filter(p -> p.getFileName().toString().startsWith("LEND_OR_BORROWED_")).findFirst().orElseThrow();
+
+        // Verify subfolder format: YYYY-MM-DD_HHmmss_statement_<id>
+        Path subfolder = purchaseFile.getParent();
+        assertThat(subfolder.getFileName().toString()).matches("\\d{4}-\\d{2}-\\d{2}_\\d{6}_statement_" + statementId);
+        assertThat(incomeFile.getParent()).isEqualTo(subfolder);
+        assertThat(investFile.getParent()).isEqualTo(subfolder);
+        assertThat(lendFile.getParent()).isEqualTo(subfolder);
 
         // Verify PURCHASE CSV
         assertThat(purchaseFile.getFileName().toString()).endsWith(".csv");
@@ -258,14 +262,13 @@ class CsvExportServiceTest {
                 .periodEndDate(LocalDate.of(2026, 10, 31))
                 .build();
 
-        exportService.export(input, "default", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
 
         // Then: only Oct transaction should be present
-        List<Path> files;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            files = stream.toList();
-        }
+        List<Path> files = result.exportedFiles();
         assertThat(files).hasSize(1);
+        assertThat(files.get(0).getParent().getFileName().toString())
+                .matches("\\d{4}-\\d{2}-\\d{2}_\\d{6}_export_2026-10-01_to_2026-10-31");
         List<String> lines = Files.readAllLines(files.get(0));
         assertThat(lines).hasSize(2); // Header + 1 row
         assertThat(lines.get(1)).contains("150.0");
@@ -287,14 +290,13 @@ class CsvExportServiceTest {
 
         // When exporting using single-tracker profile 'default2'
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, "default2", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default2", tempDir.toString());
 
         // Then
-        List<Path> files;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            files = stream.toList();
-        }
+        List<Path> files = result.exportedFiles();
         assertThat(files).hasSize(1);
+        assertThat(files.get(0).getParent().getFileName().toString())
+                .matches("\\d{4}-\\d{2}-\\d{2}_\\d{6}_statement_" + statementId);
         assertThat(files.get(0).getFileName().toString()).startsWith("CONSOLIDATED_");
 
         List<String> lines = Files.readAllLines(files.get(0));
@@ -314,13 +316,10 @@ class CsvExportServiceTest {
 
         // When exporting with profile = null and profile = ""
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, null, tempDir.toString());
+        CsvExportResult result = exportService.export(input, null, tempDir.toString());
 
         // Then: uses "default" profile
-        List<Path> files;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            files = stream.toList();
-        }
+        List<Path> files = result.exportedFiles();
         assertThat(files).hasSize(1);
         assertThat(files.get(0).getFileName().toString()).startsWith("PURCHASE_");
     }
@@ -344,12 +343,9 @@ class CsvExportServiceTest {
         transactionRepository.saveTransaction(splitTxn);
 
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, "default", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
 
-        List<Path> files;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            files = stream.toList();
-        }
+        List<Path> files = result.exportedFiles();
         assertThat(files).hasSize(1);
         List<String> lines = Files.readAllLines(files.get(0));
 
@@ -573,12 +569,9 @@ class CsvExportServiceTest {
         transactionRepository.saveTransactions(List.of(purchase, refund));
 
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, "default", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
 
-        Path purchaseFile;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            purchaseFile = stream.filter(p -> p.getFileName().toString().startsWith("PURCHASE_")).findFirst().orElseThrow();
-        }
+        Path purchaseFile = result.exportedFiles().stream().filter(p -> p.getFileName().toString().startsWith("PURCHASE_")).findFirst().orElseThrow();
 
         List<String> lines = Files.readAllLines(purchaseFile);
         assertThat(lines).hasSize(3); // Header + purchase + refund
@@ -604,12 +597,9 @@ class CsvExportServiceTest {
         transactionRepository.saveTransactions(List.of(refund));
 
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, "default", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
 
-        Path purchaseFile;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            purchaseFile = stream.filter(p -> p.getFileName().toString().startsWith("PURCHASE_")).findFirst().orElseThrow();
-        }
+        Path purchaseFile = result.exportedFiles().stream().filter(p -> p.getFileName().toString().startsWith("PURCHASE_")).findFirst().orElseThrow();
 
         List<String> lines = Files.readAllLines(purchaseFile);
         assertThat(lines).hasSize(2); // Header + refund
@@ -637,12 +627,9 @@ class CsvExportServiceTest {
         transactionRepository.saveTransactions(List.of(lend, borrow, lendRepayment, borrowRepayment));
 
         CsvExportInput input = CsvExportInput.builder().statementId(statementId).build();
-        exportService.export(input, "default", tempDir.toString());
+        CsvExportResult result = exportService.export(input, "default", tempDir.toString());
 
-        Path lendFile;
-        try (Stream<Path> stream = Files.list(tempDir)) {
-            lendFile = stream.filter(p -> p.getFileName().toString().startsWith("LEND_OR_BORROWED_")).findFirst().orElseThrow();
-        }
+        Path lendFile = result.exportedFiles().stream().filter(p -> p.getFileName().toString().startsWith("LEND_OR_BORROWED_")).findFirst().orElseThrow();
 
         List<String> lines = Files.readAllLines(lendFile);
         assertThat(lines.get(0)).isEqualTo("Title,Status,Amount,Date,Source,Type,Txn Id");
@@ -666,6 +653,29 @@ class CsvExportServiceTest {
             assertThat(line).contains("Settled");
             assertThat(line).contains("BORROW_REPAYMENT");
         });
+    }
+
+    @Test
+    void buildSubfolderName_whenStatementIdPresent_formatsWithStatementId() {
+        CsvExportInput input = CsvExportInput.builder()
+                .statementId(4L)
+                .periodStartDate(LocalDate.of(2026, 11, 1))
+                .periodEndDate(LocalDate.of(2026, 11, 28))
+                .build();
+
+        String subfolder = exportService.buildSubfolderName(input);
+        assertThat(subfolder).matches("\\d{4}-\\d{2}-\\d{2}_\\d{6}_statement_4");
+    }
+
+    @Test
+    void buildSubfolderName_whenStatementIdAbsent_formatsWithDateRange() {
+        CsvExportInput input = CsvExportInput.builder()
+                .periodStartDate(LocalDate.of(2026, 10, 1))
+                .periodEndDate(LocalDate.of(2026, 10, 31))
+                .build();
+
+        String subfolder = exportService.buildSubfolderName(input);
+        assertThat(subfolder).matches("\\d{4}-\\d{2}-\\d{2}_\\d{6}_export_2026-10-01_to_2026-10-31");
     }
 
     private NormalizedTransaction createTxn(Long stmtId, TxnType type, TxnCategory category, double amount,
