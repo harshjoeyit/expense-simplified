@@ -92,6 +92,12 @@ public class ImapEmailReader {
 
                     for (Message msg : messages) {
                         try {
+                            String subject = msg.getSubject() != null ? msg.getSubject() : "(no subject)";
+                            Address[] fromAddresses = msg.getFrom();
+                            String sender = (fromAddresses != null && fromAddresses.length > 0) ? fromAddresses[0].toString() : "(unknown sender)";
+                            log.info("Found matching email in folder [{}]: Subject='{}', From='{}'",
+                                    folderName, subject, sender);
+
                             OrderReceipt receipt = processMessage(msg);
                             if (receipt != null) {
                                 String receiptKey = buildReceiptDeduplicationKey(receipt);
@@ -99,7 +105,13 @@ public class ImapEmailReader {
                                 if (existing != null) {
                                     log.debug("Skipping duplicate receipt [{}] in folder [{}] (already captured)",
                                             receiptKey, folderName);
+                                } else {
+                                    log.info("Created order receipt: platform={}, orderId={}, total=₹{}, items={}, date={}",
+                                            receipt.platform(), receipt.platformOrderId(), receipt.totalAmount(),
+                                            receipt.items() != null ? receipt.items().size() : 0, receipt.orderDateTime());
                                 }
+                            } else {
+                                log.debug("Email subject='{}' was not parsed into an order receipt", subject);
                             }
                         } catch (Exception e) {
                             log.debug("Failed to process email message in folder [{}]: {}", folderName, e.getMessage());

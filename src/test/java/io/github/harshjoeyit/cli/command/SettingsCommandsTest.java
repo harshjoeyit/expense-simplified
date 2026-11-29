@@ -38,15 +38,17 @@ class SettingsCommandsTest {
     @Test
     void listSettings_withSettings_rendersTable() {
         when(settingsService.getAllSettings()).thenReturn(List.of(
-                AppSetting.of("default_export_dir", "/path/to/export", "Export folder"),
-                AppSetting.of("currency_code", "INR", "Currency code"),
-                AppSetting.of("empty_setting", null, "Unset")
+                AppSetting.of("default_export_dir", "/Users/harshitgangwar/Documents/MyProjects/expense-simplified/export", "Default directory where CSV exports are saved"),
+                AppSetting.of("currency_symbol", "₹", "Currency symbol used in displays and reports"),
+                AppSetting.of("date_format", "yyyy-MM-dd", "Date format for displays and exports"),
+                AppSetting.of("empty_setting", null, "Unset setting")
         ));
 
         String result = settingsCommands.listSettings();
         assertThat(result).contains("Key", "Value", "Description");
-        assertThat(result).contains("default_export_dir", "/path/to/export", "Export folder");
-        assertThat(result).contains("currency_code", "INR");
+        assertThat(result).contains("default_export_dir");
+        assertThat(result).contains("currency_symbol");
+        assertThat(result).contains("₹");
         assertThat(result).contains("(not set)");
     }
 

@@ -39,6 +39,18 @@ public enum AppSettingKey {
             "Default number of statements shown by statements command",
             "3",
             AppSettingKey::validatePositiveInteger
+    ),
+    ENRICHMENT_WAIT_TIMEOUT_SECONDS(
+            "enrichment_wait_timeout_seconds",
+            "Initial timeout in seconds to wait for email enrichment during review (5-300s)",
+            "60",
+            AppSettingKey::validateEnrichmentWaitTimeout
+    ),
+    ENRICHMENT_WAIT_EXTENSION_SECONDS(
+            "enrichment_wait_extension_seconds",
+            "Additional seconds to wait if email enrichment exceeds initial timeout (5-120s)",
+            "30",
+            AppSettingKey::validateEnrichmentWaitExtension
     );
 
     private final String key;
@@ -96,6 +108,28 @@ public enum AppSettingKey {
             int parsed = Integer.parseInt(value.trim());
             if (parsed <= 0) {
                 throw new IllegalArgumentException("Value must be a positive integer greater than 0");
+            }
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Value must be a valid integer, got: " + value);
+        }
+    }
+
+    private static void validateEnrichmentWaitTimeout(String value) {
+        validateIntegerRange(value, 5, 300, "enrichment_wait_timeout_seconds");
+    }
+
+    private static void validateEnrichmentWaitExtension(String value) {
+        validateIntegerRange(value, 5, 120, "enrichment_wait_extension_seconds");
+    }
+
+    private static void validateIntegerRange(String value, int min, int max, String settingName) {
+        validateNonBlank(value);
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            if (parsed < min || parsed > max) {
+                throw new IllegalArgumentException(String.format(
+                        "Setting '%s' must be between %d and %d seconds, got: %d",
+                        settingName, min, max, parsed));
             }
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Value must be a valid integer, got: " + value);

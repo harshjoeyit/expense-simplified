@@ -71,6 +71,14 @@ public class TransactionReceiptMatcher {
         Set<OrderReceipt> usedReceipts = new HashSet<>();
         Map<Long, List<TransactionItem>> result = new LinkedHashMap<>();
 
+        log.info("Matching {} transactions against {} candidate receipts",
+                transactions.size(), receipts.size());
+        for (OrderReceipt r : receipts) {
+            log.info("Available receipt for matching: platform={}, orderId={}, total=₹{}, date={}, items={}",
+                    r.platform(), r.platformOrderId(), r.totalAmount(), r.orderDateTime(),
+                    r.items() != null ? r.items().size() : 0);
+        }
+
         for (NormalizedTransaction txn : transactions) {
             if (txn.getDirection() != TxnDirection.DEBIT) {
                 continue;
@@ -119,8 +127,12 @@ public class TransactionReceiptMatcher {
                             .build());
                 }
                 result.put(txn.getId(), items);
-                log.debug("Matched txn [{}] (₹{}) with {} order [{}] ({} items)",
-                        txn.getId(), txn.getAmount(), bestMatch.platform(), bestMatch.platformOrderId(), items.size());
+                log.info("✓ Matched txn [{}] (₹{}, '{}', {}) with {} order [{}] (₹{}, {} items)",
+                        txn.getId(), txn.getAmount(), txn.getCounterparty(), txn.getDatetime(),
+                        bestMatch.platform(), bestMatch.platformOrderId(), bestMatch.totalAmount(), items.size());
+            } else {
+                log.debug("No receipt match found for txn [{}] (₹{}, '{}', {})",
+                        txn.getId(), txn.getAmount(), txn.getCounterparty(), txn.getDatetime());
             }
         }
 

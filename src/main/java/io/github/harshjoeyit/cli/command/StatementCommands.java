@@ -55,6 +55,8 @@ import java.util.*;
 @Command(group = "Statement Parsing Commands")
 public class StatementCommands extends AbstractShellComponent {
 
+    private static final char[] SPINNER_CHARS = new char[]{'⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'};
+
     private final StatementService statementService;
     private final InstrumentService instrumentService;
     private final ReviewService reviewService;
@@ -933,25 +935,33 @@ public class StatementCommands extends AbstractShellComponent {
             );
 
             if (choice.isPresent() && "WAIT".equals(choice.get())) {
-                writer.println("Waiting for email enrichment to complete...");
-                writer.flush();
-                int attempts = 0;
-                while (enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS && attempts < 30) {
-                    try {
-                        Thread.sleep(1000);
-                    } catch (InterruptedException ignored) {
-                        Thread.currentThread().interrupt();
-                        break;
+                int initialTimeout = getSettingInt(AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS, 60);
+                int extensionTimeout = getSettingInt(AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS, 30);
+
+                boolean completed = waitForEnrichmentWithProgress(statementId, initialTimeout, "Waiting for email enrichment", writer);
+
+                if (!completed && enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
+                    writer.println(String.format("%n⚠️ Email enrichment is taking longer than expected (waited %ds).", initialTimeout));
+                    writer.flush();
+
+                    List<SelectorItem<String>> extOptions = List.of(
+                            SelectorItem.of(String.format("Yes, wait %d more seconds", extensionTimeout), "WAIT"),
+                            SelectorItem.of("No, continue review without waiting", "CONTINUE")
+                    );
+
+                    Optional<String> extChoice = promptSelectSingleItem(
+                            String.format("Would you like to wait an additional %d seconds?", extensionTimeout),
+                            extOptions, 2
+                    );
+
+                    if (extChoice.isPresent() && "WAIT".equals(extChoice.get())) {
+                        completed = waitForEnrichmentWithProgress(statementId, extensionTimeout, "Waiting additional time", writer);
+                        if (!completed && enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
+                            writer.println(String.format("%n⚠️ Email enrichment is still running in background. Continuing review without items.%n"));
+                            writer.flush();
+                        }
                     }
-                    attempts++;
                 }
-                EnrichmentStatus finalStatus = enrichmentService.getStatus(statementId);
-                if (finalStatus == EnrichmentStatus.COMPLETED) {
-                    writer.println("✓ Email enrichment completed successfully!");
-                } else if (finalStatus == EnrichmentStatus.FAILED) {
-                    writer.println("⚠️ Email enrichment failed: " + enrichmentService.getErrorMessage(statementId));
-                }
-                writer.flush();
             }
         } else if (status == EnrichmentStatus.FAILED) {
             String errorMsg = enrichmentService.getErrorMessage(statementId);
@@ -972,5 +982,63 @@ public class StatementCommands extends AbstractShellComponent {
                 enrichmentService.retryEnrichment(statementId);
             }
         }
+    }
+
+    private boolean waitForEnrichmentWithProgress(Long statementId, int maxSeconds, String label, PrintWriter writer) {
+        long startTime = System.currentTimeMillis();
+        int spinnerIdx = 0;
+
+        while (enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
+            long elapsedSeconds = (System.currentTimeMillis() - startTime) / 1000;
+            if (elapsedSeconds >= maxSeconds) {
+                break;
+            }
+
+            char spinner = SPINNER_CHARS[spinnerIdx % SPINNER_CHARS.length];
+            writer.print(String.format("\r⏳ %s... (%ds / %ds) [%c]   ", label, elapsedSeconds, maxSeconds, spinner));
+            writer.flush();
+
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            spinnerIdx++;
+        }
+
+        EnrichmentStatus finalStatus = enrichmentService.getStatus(statementId);
+        long totalElapsed = (System.currentTimeMillis() - startTime) / 1000;
+
+        if (finalStatus == EnrichmentStatus.COMPLETED) {
+            writer.print(String.format("\r✓ Email enrichment completed successfully in %ds!                       %n", totalElapsed));
+            writer.flush();
+            return true;
+        } else if (finalStatus == EnrichmentStatus.FAILED) {
+            writer.print(String.format("\r⚠️ Email enrichment failed: %s                                           %n",
+                    enrichmentService.getErrorMessage(statementId)));
+            writer.flush();
+            return false;
+        } else {
+            // Clears spinner line if still IN_PROGRESS
+            writer.print(String.format("\r                                                                       \r"));
+            writer.flush();
+            return false;
+        }
+    }
+
+    private int getSettingInt(AppSettingKey key, int defaultVal) {
+        if (settingsService == null) {
+            return defaultVal;
+        }
+        return settingsService.getSetting(key)
+                .map(s -> {
+                    try {
+                        return Integer.parseInt(s.trim());
+                    } catch (NumberFormatException e) {
+                        return defaultVal;
+                    }
+                })
+                .orElse(defaultVal);
     }
 }

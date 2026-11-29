@@ -5,11 +5,15 @@ import io.github.harshjoeyit.settings.service.SettingsService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.shell.command.annotation.Command;
 import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.table.AbsoluteWidthSizeConstraints;
 import org.springframework.shell.table.ArrayTableModel;
 import org.springframework.shell.table.BorderStyle;
+import org.springframework.shell.table.CellMatchers;
 import org.springframework.shell.table.TableBuilder;
 import org.springframework.shell.table.TableModel;
+import org.springframework.shell.table.TextWrapper;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -88,6 +92,40 @@ public class SettingsCommands {
         TableModel model = new ArrayTableModel(data);
         TableBuilder tableBuilder = new TableBuilder(model);
         tableBuilder.addFullBorder(BorderStyle.fancy_light);
-        return tableBuilder.build().render(100);
+        tableBuilder.on(CellMatchers.column(0)).addSizer(new AbsoluteWidthSizeConstraints(35));
+        tableBuilder.on(CellMatchers.column(1))
+                .addSizer(new AbsoluteWidthSizeConstraints(40))
+                .addWrapper(new PathAwareTextWrapper());
+        return tableBuilder.build().render(140);
+    }
+
+    private static class PathAwareTextWrapper implements TextWrapper {
+        @Override
+        public String[] wrap(String[] text, int width) {
+            List<String> result = new ArrayList<>();
+            for (String raw : text) {
+                if (raw == null) {
+                    continue;
+                }
+                String line = raw;
+                while (line.length() > width) {
+                    int breakIdx = -1;
+                    for (int i = width; i >= 1; i--) {
+                        char c = line.charAt(i - 1);
+                        if (c == '/' || c == '\\' || c == ' ' || c == '-') {
+                            breakIdx = i;
+                            break;
+                        }
+                    }
+                    if (breakIdx <= 0) {
+                        breakIdx = width;
+                    }
+                    result.add(line.substring(0, breakIdx));
+                    line = line.substring(breakIdx);
+                }
+                result.add(line);
+            }
+            return result.toArray(new String[0]);
+        }
     }
 }

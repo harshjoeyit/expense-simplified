@@ -77,4 +77,46 @@ class AppSettingKeyTest {
         assertThatThrownBy(() -> AppSettingKey.CURRENCY_SYMBOL.validate(null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void validateEnrichmentWaitTimeout_validRangePasses() {
+        AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS.validate("5");
+        AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS.validate("60");
+        AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS.validate("300");
+    }
+
+    @Test
+    void validateEnrichmentWaitTimeout_outsideRangeThrowsException() {
+        assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS.validate("4"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be between 5 and 300 seconds");
+
+        assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS.validate("301"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be between 5 and 300 seconds");
+
+        assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS.validate("abc"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validateEnrichmentWaitExtension_validRangePasses() {
+        AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("5");
+        AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("30");
+        AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("120");
+    }
+
+    @Test
+    void validateEnrichmentWaitExtension_outsideRangeThrowsException() {
+        assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("4"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be between 5 and 120 seconds");
+
+        assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("121"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be between 5 and 120 seconds");
+
+        assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("-10"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

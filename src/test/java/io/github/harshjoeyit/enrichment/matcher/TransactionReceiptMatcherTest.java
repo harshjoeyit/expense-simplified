@@ -8,6 +8,8 @@ import io.github.harshjoeyit.enrichment.model.TransactionItem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,7 +25,7 @@ class TransactionReceiptMatcherTest {
     void setUp() {
         matcher = new TransactionReceiptMatcher(Map.of(
                 "SWIGGY", List.of("SWIGGY", "INSTAMART"),
-                "AMAZON", List.of("AMAZON", "AMZN"),
+                "AMAZON", List.of("AMAZON", "AMZN", "ASSPL"),
                 "FLIPKART", List.of("FLIPKART", "FKART")
         ));
     }
@@ -317,5 +319,40 @@ class TransactionReceiptMatcherTest {
         // Verify that default matcher (2 days window) rejects 4 days prior
         Map<Long, List<TransactionItem>> defaultMatched = matcher.match(List.of(txn), List.of(receipt));
         assertThat(defaultMatched).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ASSPL Bangalore",
+            "ASSPL",
+            "AMAZON.IN",
+            "AMZN MKTP"
+    })
+    @DisplayName("Amazon aliases match various merchant counterparty strings including ASSPL")
+    void match_amazonAliases_matchesVariousCounterparties(String counterparty) {
+        Long txnId = 10L;
+        LocalDateTime now = LocalDateTime.of(2026, 10, 6, 12, 0);
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .amount(1597.0)
+                .direction(TxnDirection.DEBIT)
+                .counterparty(counterparty)
+                .datetime(now)
+                .build();
+
+        OrderReceipt receipt = OrderReceipt.builder()
+                .platform("AMAZON")
+                .platformOrderId("404-6960323-3558726")
+                .totalAmount(1597.0)
+                .orderDateTime(now)
+                .items(List.of(OrderReceiptItem.builder().itemName("MILTON Malmo").totalPrice(1597.0).build()))
+                .build();
+
+        Map<Long, List<TransactionItem>> matched = matcher.match(List.of(txn), List.of(receipt));
+
+        assertThat(matched).containsOnlyKeys(txnId);
+        assertThat(matched.get(txnId)).hasSize(1);
+        assertThat(matched.get(txnId).get(0).platform()).isEqualTo("AMAZON");
+        assertThat(matched.get(txnId).get(0).platformOrderId()).isEqualTo("404-6960323-3558726");
     }
 }

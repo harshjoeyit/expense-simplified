@@ -37,6 +37,7 @@ app:
         AMAZON:
           - AMAZON
           - AMZN
+          - ASSPL
         FLIPKART:
           - FLIPKART
           - FKART
