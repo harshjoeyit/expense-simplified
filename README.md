@@ -1,27 +1,145 @@
-## App
+# Expense Simplified
 
-### Dev setup
-1. Running the CLI: 
-    a) ./startup-dev.sh
-    b) mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev" 
+`expense-simplified` is a local-first Java CLI application for personal expense tracking.
+It imports bank and credit card statements, removes duplicate entries, categorizes transactions, splits expenses with friends, enriches receipts from email, and exports CSV files for Notion.
 
-## For later 
-1. Transaction comment may have typos (mikk for milk), or have a different language (doodh for milk), 
-   or have a regional/local meaning (tuk-tuk, auto for a uber/rapido ride). The app can invoke LLM and optinally provide merchant name to infer the meaning of comment
-2. Try uploading data (csv) into notion database - expense.
+## Features
+
+- **Statement Ingestion**: Imports bank and credit card statements (HDFC bank accounts, HDFC credit cards, Scapia credit cards).
+- **Deduplication**: Identifies and removes duplicate transactions across overlapping statements.
+- **Transaction Review**: Provides an interactive terminal interface (`expsim:>`) to categorize transactions, assign types, and add remarks.
+- **Rule-Based Mapping**: Auto-categorizes transactions using configurable rules in `mapping-rules.yml`.
+- **Expense Splitting**: Splits shared expenses with friends using multiple split methods (`EQUAL`, `CUSTOM`, `SHARE`, `PERCENT`).
+- **Receipt Enrichment**: Connects via IMAP to read receipts from Amazon, Flipkart, Swiggy, and Instamart. Matches item-level purchases to statement charges.
+- **CSV Export**: Exports cleaned and reviewed transactions to timestamped CSV files formatted for Notion databases.
+
+## Prerequisites
+
+- **Java**: Version 17 or higher
+- **Maven**: Version 3.8 or higher (system `mvn` command)
+
+## Tech Stack
+
+- **Framework**: Spring Boot 3.3.4, Spring Shell 3.3.4
+- **Database**: SQLite with Flyway migrations (`V1`–`V9`)
+- **Libraries**: Lombok, Apache Commons CSV, Jsoup, Spring Boot Starter Mail
 
 ## Setup
-1. Copy src/main/resources/mapping-rules.example.yml to src/main/resources/mapping-rules.yml with your rules
-2. Set logging level - export LOGGING_LEVEL_IO_GITHUB_HARSHJOEYIT=DEBUG
-   3. Suppress maven logs 
-      Pass the -q (quiet) flag to Maven:
-      mvn -q spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev"
-   This tells Maven to suppress all [INFO] build logs. You will go straight to the expsim:> prompt
 
-## Docs
-1. Scapia CC stmt pdf to csv: https://psibi.in/federal-cc-parser/
-2. Parse to return ParseResults rather than List<NormalizedTransactions>
-     ParseResult
-       ├── transactions
-       ├── issues
-       └── summary
+### 1. Configure Application Files
+
+The application uses YAML configuration files. Example templates exist in `src/main/resources/`.
+
+Create your local configuration files from the templates:
+
+```bash
+# Mapping rules for auto-categorization
+cp src/main/resources/mapping-rules.example.yml src/main/resources/mapping-rules.yml
+
+# Instruments (bank accounts and credit cards)
+cp src/main/resources/instruments.example.yml src/main/resources/instruments.yml
+
+# Friends for expense splitting
+cp src/main/resources/friends.example.yml src/main/resources/friends.yml
+
+# Optional: Email enrichment (IMAP credentials)
+cp src/main/resources/email-enrichment.example.yml src/main/resources/email-enrichment.yml
+```
+
+> [!NOTE]
+> Personal configuration files, database files (`*.db`), log files, and exports stay untracked by git to keep financial data private.
+
+### 2. Configure Logging (Optional)
+
+Console logging is disabled by default to protect the interactive shell prompt.
+Logs write to rolling files (`logs/app.log`).
+
+To enable debug logging, set the environment variable:
+
+```bash
+export LOGGING_LEVEL_IO_GITHUB_HARSHJOEYIT=DEBUG
+```
+
+## Running the Application
+
+### Development Mode
+
+Run the application with the development profile:
+
+```bash
+./startup-dev.sh
+```
+
+Or run with quiet Maven output to open the shell prompt directly:
+
+```bash
+mvn -q spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev"
+```
+
+The interactive prompt starts:
+
+```text
+expsim:>
+```
+
+### Production Mode
+
+Run with the default profile:
+
+```bash
+mvn spring-boot:run
+```
+
+The default profile stores data in SQLite at `~/.expense-simplified/expense-simplified.db`.
+The development profile stores data in `./expense-simplified-dev.db`.
+Flyway applies database migrations automatically on startup.
+
+## CLI Commands
+
+The interactive shell provides the following command groups:
+
+### General Commands
+- `ping`: Verifies that the interactive CLI is active.
+- `help`: Lists all available commands.
+
+### Statement Parsing and Review
+- `statements`: Displays imported statement records.
+- `import` (alias: `parse`): Parses a statement file (e.g. `import --path <file> --type <type>`).
+- `review`: Starts the interactive review session to categorize pending transactions.
+- `export`: Exports reviewed transactions to CSV files in timestamped export folders.
+
+### Split Commands
+- `split-create`: Creates a new expense split for a transaction.
+- `split-post`: Posts split transactions to the ledger.
+- `split-view`: Displays split details for a transaction.
+
+### Friend Commands
+- `friends`: Lists all configured friends.
+- `friend-add`: Adds a new friend.
+- `friend-update`: Updates an existing friend.
+- `friend-delete`: Removes a friend.
+
+### Settings Commands
+- `settings`: Displays application settings.
+- `setting-set`: Updates an application setting key and value.
+- `setting-get`: Retrieves the value of a specific setting.
+
+## Build and Test
+
+Run all unit and integration tests:
+
+```bash
+mvn test
+```
+
+Compile the project:
+
+```bash
+mvn compile
+```
+
+Package the executable JAR:
+
+```bash
+mvn package
+```
