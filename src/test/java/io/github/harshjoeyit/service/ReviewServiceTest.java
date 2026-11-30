@@ -549,6 +549,51 @@ class ReviewServiceTest {
     }
 
     @Test
+    void saveRuleAndAutoResolve_whenAutoReviewFalse_preCategorizesMatchingPendingTxnsWithoutAutoResolving() {
+        Long currentTxnId = 1L;
+        Long matchingTxnId = 2L;
+        Long statementId = 100L;
+
+        NormalizedTransaction currentTxn = NormalizedTransaction.builder()
+                .id(currentTxnId)
+                .statementId(statementId)
+                .counterpartyId("swiggy@upi")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        NormalizedTransaction matchingTxn = NormalizedTransaction.builder()
+                .id(matchingTxnId)
+                .statementId(statementId)
+                .counterpartyId("swiggy@upi")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(transactionRepository.findById(currentTxnId)).thenReturn(Optional.of(currentTxn));
+        when(transactionRepository.findPendingReviewTransactionsByStatementId(statementId))
+                .thenReturn(List.of(currentTxn, matchingTxn))
+                .thenReturn(List.of(matchingTxn));
+
+        SaveRule saveRule = SaveRule.builder()
+                .saveRuleByType(SaveRule.SaveRuleByType.COUNTERPARTY_ID)
+                .id("swiggy@upi")
+                .autoReview(false)
+                .build();
+
+        int otherResolved = reviewService.saveRuleAndAutoResolve(currentTxnId, saveRule, TxnType.PURCHASE, TxnCategory.FOOD, false);
+
+        assertThat(otherResolved).isZero();
+        assertThat(currentTxn.getReviewStatus()).isEqualTo(TxnReviewStatus.MANUAL_REVIEWED);
+        assertThat(matchingTxn.getReviewStatus()).isEqualTo(TxnReviewStatus.PENDING);
+        assertThat(matchingTxn.getType()).isEqualTo(TxnType.PURCHASE);
+        assertThat(matchingTxn.getCategory()).isEqualTo(TxnCategory.FOOD);
+
+        ArgumentCaptor<MappingRule> ruleCaptor = ArgumentCaptor.forClass(MappingRule.class);
+        verify(mappingRuleRepository).saveByCounterpartyId(eq("swiggy@upi"), ruleCaptor.capture(), eq(false));
+        assertThat(ruleCaptor.getValue().autoReview()).isFalse();
+        verify(transactionRepository).saveTransaction(matchingTxn);
+    }
+
+    @Test
     void autoResolvePendingTransactionsWithRules_whenMatchingAutoReviewRules_resolvesAndSavesTxns() {
         Long statementId = 200L;
         NormalizedTransaction pending1 = NormalizedTransaction.builder()

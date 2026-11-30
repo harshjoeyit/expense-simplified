@@ -267,10 +267,21 @@ public class StatementCommands extends AbstractShellComponent {
                         ? String.format(" | My Share: ₹%.2f", txn.getMyShare())
                         : "";
 
+                boolean isPreCategorized = txn.getCategory() != null && txn.getType() != null;
+
                 // Show transaction snapshot
-                writer.println(String.format("%n[%d/%d] %s | %s | ₹%.2f (%s%s) | %s | %s | %s",
-                        i + 1, transactions.size(), readFriendlyDateTime(txn.getDatetime()), txn.getMode(),
-                        txn.getAmount(), dir, shareInfo, counterparty, comment, txn.getType()));
+                if (isPreCategorized) {
+                    String remarksPart = (txn.getReviewRemarks() != null && !txn.getReviewRemarks().isBlank())
+                            ? " | " + EmailParserUtils.truncate(txn.getReviewRemarks(), 15)
+                            : "";
+                    writer.println(String.format("%n[%d/%d] ✅ %s | %s | ₹%.2f (%s%s) | %s | %s | %s | %s%s",
+                            i + 1, transactions.size(), readFriendlyDateTime(txn.getDatetime()), txn.getMode(),
+                            txn.getAmount(), dir, shareInfo, counterparty, comment, txn.getType(), txn.getCategory(), remarksPart));
+                } else {
+                    writer.println(String.format("%n[%d/%d] %s | %s | ₹%.2f (%s%s) | %s | %s",
+                            i + 1, transactions.size(), readFriendlyDateTime(txn.getDatetime()), txn.getMode(),
+                            txn.getAmount(), dir, shareInfo, counterparty, comment));
+                }
 
                 // Display enriched order items as bullet points if present
                 List<TransactionItem> items = enrichmentService.getItemsForTransaction(currentTxnId);
@@ -286,7 +297,11 @@ public class StatementCommands extends AbstractShellComponent {
                 }
 
                 // Tooltip for user
-                writer.println("[c] Categorize  [s] Split  [r] Save Rule  [n/→] Next  [p/←] Prev  [q] Quit");
+                if (isPreCategorized) {
+                    writer.println("[Enter] Confirm  [c] Change Category  [s] Split  [r] Save Rule  [n/→] Next  [p/←] Prev  [q] Quit");
+                } else {
+                    writer.println("[c/Enter] Categorize  [s] Split  [r] Save Rule  [n/→] Next  [p/←] Prev  [q] Quit");
+                }
                 writer.flush();
 
                 // read navigation input
@@ -352,68 +367,25 @@ public class StatementCommands extends AbstractShellComponent {
                     continue;
                 }
 
-                if (action == ReviewNavAction.CATEGORIZE) {
-                    // Re-categorization protection: warn/confirm if already resolved
-                    if (txn.getReviewStatus() != null && txn.getReviewStatus() != TxnReviewStatus.PENDING) {
-                        String existingDesc = txn.getType() + (txn.getCategory() != null ? " / " + txn.getCategory() : "");
-                        List<SelectorItem<String>> confirmOptions = List.of(
-                                SelectorItem.of("No, keep existing (" + existingDesc + ")", "N"),
-                                SelectorItem.of("Yes, re-categorize", "Y")
-                        );
-                        Optional<String> confirm = promptSelectSingleItem("Transaction already resolved. Re-categorize?", confirmOptions, 2);
-                        if (confirm.isEmpty() || !"Y".equals(confirm.get())) {
-                            writer.println("Re-categorization cancelled");
-                            writer.flush();
-                            continue;
-                        }
+                if (action == ReviewNavAction.CONFIRM && isPreCategorized) {
+                    resolveWithFeedback(
+                            txn,
+                            txn.getType(),
+                            txn.getCategory(),
+                            txn.getReviewRemarks(),
+                            "✓ Resolved",
+                            writer
+                    );
+                    i++;
+                    continue;
+                }
+
+                if (action == ReviewNavAction.CATEGORIZE || (action == ReviewNavAction.CONFIRM && !isPreCategorized)) {
+                    boolean resolved = handleCategorize(txn, txnTypeOptions, txnCategoryOptions, writer);
+                    if (resolved) {
+                        i++;
                     }
-
-                    TxnType txnType = null;
-                    TxnCategory txnCategory = null;
-                    String reviewRemarks;
-
-                    // Txn type
-                    Optional<String> selectedTxnType = promptSelectSingleItem(
-                            "Select type:", txnTypeOptions, 5);
-                    if (selectedTxnType.isPresent()) {
-                        txnType = TxnType.valueOf(selectedTxnType.get());
-
-                        // Category
-                        if (requiresCategory(txnType)) {
-                            Optional<String> selectedTxnCategory = promptSelectSingleItem(
-                                    "Select category:", txnCategoryOptions, 5);
-                            if (selectedTxnCategory.isPresent()) {
-                                txnCategory = TxnCategory.valueOf(selectedTxnCategory.get());
-                            }
-                        }
-                    }
-
-                    // Review remarks
-                    reviewRemarks = promptString("Review remarks (optional):", null).orElse(null);
-
-                    try {
-                        //  Resolve transaction
-                        reviewService.resolveTransaction(txn.getId(), txnType, txnCategory, reviewRemarks, null);
-                        writer.println("✓ Resolved");
-                    } catch (InvalidTransactionId e) {
-                        writer.println("⚠ Invalid transaction (skipping): " + e.getMessage());
-                        log.warn("Invalid transaction {}", txn.getId(), e);
-                    } catch (InvalidStatementId e) {
-                        writer.println("⚠ Invalid statement (skipping): " + e.getMessage());
-                        log.warn("Invalid statement id {} for {}", txn.getStatementId(), txn.getId(), e);
-                    } catch (InvalidMappingRule e) {
-                        writer.println("⚠ Invalid mapping rule (skipping): " + e.getMessage());
-                        log.warn("Invalid mapping id {}", txn.getId(), e);
-                    } catch (UnsupportedOperationException e) {
-                        writer.println("⚠ Invalid rule: " + e.getMessage());
-                        log.warn("Unsupported operation {}", txn.getId(), e);
-                    } catch (Exception e) {
-                        writer.println("⚠ Unexpected error: " + e.getMessage());
-                        log.warn("Unexpected error {}", txn.getId(), e);
-                    } finally {
-                        writer.flush();
-                        i++; // next transaction
-                    }
+                    continue;
                 }
             }
 
@@ -688,18 +660,28 @@ public class StatementCommands extends AbstractShellComponent {
             }
         }
 
+        Optional<String> autoResolveChoice = promptString(
+                "? Auto-resolve matching transactions silently in future? (Y/n)", "Y");
+        boolean autoReview = autoResolveChoice
+                .map(s -> {
+                    String trimmed = s.trim();
+                    return !trimmed.equalsIgnoreCase("n") && !trimmed.equalsIgnoreCase("no");
+                })
+                .orElse(true);
+
         SaveRule saveRule = SaveRule.builder()
                 .saveRuleByType(ruleType)
                 .id(ruleIdentifier)
-                .autoReview(true)
+                .autoReview(autoReview)
                 .build();
 
         try {
             int otherAutoResolved = reviewService.saveRuleAndAutoResolve(txn.getId(), saveRule, txnType, txnCategory, isOverwrite);
             String categoryDisplay = txnCategory != null ? " / " + txnCategory.name() : "";
             String actionMessage = isOverwrite ? "✓ Rule updated" : "✓ Rule saved";
-            writer.println(String.format("%n%s: %s (%s) -> %s%s",
-                    actionMessage, ruleIdentifier, ruleType.name(), txnType.name(), categoryDisplay));
+            String autoResolveTag = autoReview ? "[auto-resolve: on]" : "[auto-resolve: off]";
+            writer.println(String.format("%n%s: %s (%s) -> %s%s %s",
+                    actionMessage, ruleIdentifier, ruleType.name(), txnType.name(), categoryDisplay, autoResolveTag));
             writer.println("✓ Current transaction resolved");
             if (otherAutoResolved > 0) {
                 writer.println(String.format("✓ Auto-resolved %d other pending transaction(s) matching this rule for this statement", otherAutoResolved));
@@ -728,7 +710,83 @@ public class StatementCommands extends AbstractShellComponent {
         writer.flush();
     }
 
+    private boolean handleCategorize(
+            NormalizedTransaction txn,
+            List<SelectorItem<String>> txnTypeOptions,
+            List<SelectorItem<String>> txnCategoryOptions,
+            PrintWriter writer) {
+
+        // Re-categorization protection: warn/confirm if already resolved
+        if (txn.getReviewStatus() != null && txn.getReviewStatus() != TxnReviewStatus.PENDING) {
+            String existingDesc = txn.getType() + (txn.getCategory() != null ? " / " + txn.getCategory() : "");
+            List<SelectorItem<String>> confirmOptions = List.of(
+                    SelectorItem.of("No, keep existing (" + existingDesc + ")", "N"),
+                    SelectorItem.of("Yes, re-categorize", "Y")
+            );
+            Optional<String> confirm = promptSelectSingleItem("Transaction already resolved. Re-categorize?", confirmOptions, 2);
+            if (confirm.isEmpty() || !"Y".equals(confirm.get())) {
+                writer.println("Re-categorization cancelled");
+                writer.flush();
+                return false;
+            }
+        }
+
+        TxnType txnType = null;
+        TxnCategory txnCategory = null;
+
+        // Txn type
+        Optional<String> selectedTxnType = promptSelectSingleItem("Select type:", txnTypeOptions, 5);
+        if (selectedTxnType.isPresent()) {
+            txnType = TxnType.valueOf(selectedTxnType.get());
+
+            // Category
+            if (requiresCategory(txnType)) {
+                Optional<String> selectedTxnCategory = promptSelectSingleItem("Select category:", txnCategoryOptions, 5);
+                if (selectedTxnCategory.isPresent()) {
+                    txnCategory = TxnCategory.valueOf(selectedTxnCategory.get());
+                }
+            }
+        }
+
+        // Review remarks
+        String reviewRemarks = promptString("Review remarks (optional):", null).orElse(null);
+        resolveWithFeedback(txn, txnType, txnCategory, reviewRemarks, "✓ Resolved", writer);
+        return true;
+    }
+
+    private void resolveWithFeedback(
+            NormalizedTransaction txn,
+            TxnType txnType,
+            TxnCategory txnCategory,
+            String reviewRemarks,
+            String successMessage,
+            PrintWriter writer) {
+
+        try {
+            reviewService.resolveTransaction(txn.getId(), txnType, txnCategory, reviewRemarks, null);
+            writer.println(successMessage);
+        } catch (InvalidTransactionId e) {
+            writer.println("⚠ Invalid transaction (skipping): " + e.getMessage());
+            log.warn("Invalid transaction {}", txn.getId(), e);
+        } catch (InvalidStatementId e) {
+            writer.println("⚠ Invalid statement (skipping): " + e.getMessage());
+            log.warn("Invalid statement id {} for {}", txn.getStatementId(), txn.getId(), e);
+        } catch (InvalidMappingRule e) {
+            writer.println("⚠ Invalid mapping rule (skipping): " + e.getMessage());
+            log.warn("Invalid mapping id {}", txn.getId(), e);
+        } catch (UnsupportedOperationException e) {
+            writer.println("⚠ Invalid rule: " + e.getMessage());
+            log.warn("Unsupported operation {}", txn.getId(), e);
+        } catch (Exception e) {
+            writer.println("⚠ Unexpected error: " + e.getMessage());
+            log.warn("Unexpected error {}", txn.getId(), e);
+        } finally {
+            writer.flush();
+        }
+    }
+
     private enum ReviewNavAction {
+        CONFIRM,
         CATEGORIZE,
         NEXT,
         PREV,
@@ -757,8 +815,11 @@ public class StatementCommands extends AbstractShellComponent {
             keyMap.bind(ReviewNavAction.PREV, keyLeft);
         }
 
-        // Categorize: Enter, 'c', 'C'
-        keyMap.bind(ReviewNavAction.CATEGORIZE, "\r", "\n", "c", "C");
+        // Confirm (or Categorize when uncategorized): Enter
+        keyMap.bind(ReviewNavAction.CONFIRM, "\r", "\n");
+
+        // Categorize: 'c', 'C'
+        keyMap.bind(ReviewNavAction.CATEGORIZE, "c", "C");
 
         // Quit: 'q', 'Q', Esc
         keyMap.bind(ReviewNavAction.QUIT, "q", "Q", "\033");

@@ -5,6 +5,7 @@ import io.github.harshjoeyit.core.dedup.DuplicateMatch;
 import io.github.harshjoeyit.core.dedup.StatementOverlapSummary;
 import io.github.harshjoeyit.core.model.FileType;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
+import io.github.harshjoeyit.core.model.SaveRule;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -406,7 +408,7 @@ class StatementCommandsTest {
                 .contains("SWIGGY")
                 .contains("- Truffles: All American Burger | ₹210.00")
                 .contains("- Truffles: Peri Peri Fries | ₹80.00")
-                .contains("[c] Categorize  [s] Split");
+                .contains("[c/Enter] Categorize  [s] Split");
     }
 
     @Test
@@ -938,5 +940,240 @@ class StatementCommandsTest {
         assertThat(annotation).isNotNull();
         assertThat(annotation.command()).containsExactly("import");
         assertThat(annotation.alias()).containsExactly("parse");
+    }
+
+    @Test
+    @DisplayName("review saving rule with 'n' sets autoReview = false")
+    void review_saveRule_whenAutoResolveDeclined_savesWithAutoReviewFalse() throws Exception {
+        Long stmtId = 201L;
+        Long txnId = 11L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(350.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("SWIGGY")
+                .counterpartyId("swiggy@upi")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+        when(reviewService.findExistingRule("swiggy@upi", "SWIGGY")).thenReturn(Optional.empty());
+
+        when(promptHelper.promptSelectSingleItem(eq("Save rule by:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of(SaveRule.SaveRuleByType.COUNTERPARTY_ID));
+        when(promptHelper.promptSelectSingleItem(eq("Select type:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of("PURCHASE"));
+        when(promptHelper.promptSelectSingleItem(eq("Select category:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of("FOOD"));
+        when(promptHelper.promptString(eq("? Auto-resolve matching transactions silently in future? (Y/n)"), eq("Y"), any(), any(), any()))
+                .thenReturn(Optional.of("n"));
+
+        ByteArrayOutputStream out = mockTerminalInput("r");
+
+        commands.review(stmtId);
+
+        ArgumentCaptor<SaveRule> saveRuleCaptor = ArgumentCaptor.forClass(SaveRule.class);
+        verify(reviewService).saveRuleAndAutoResolve(
+                eq(txnId), saveRuleCaptor.capture(), eq(TxnType.PURCHASE), eq(TxnCategory.FOOD), eq(false));
+        assertThat(saveRuleCaptor.getValue().isAutoReview()).isFalse();
+        assertThat(saveRuleCaptor.getValue().getId()).isEqualTo("swiggy@upi");
+        assertThat(out.toString())
+                .contains("✓ Rule saved")
+                .contains("[auto-resolve: off]");
+    }
+
+    @Test
+    @DisplayName("review saving rule defaults autoReview = true when user accepts default Y")
+    void review_saveRule_whenAutoResolveAccepted_savesWithAutoReviewTrue() throws Exception {
+        Long stmtId = 202L;
+        Long txnId = 12L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(150.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("UBER")
+                .mode(TxnMode.UPI)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.TRAVEL)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+        when(reviewService.findExistingRule(null, "UBER")).thenReturn(Optional.empty());
+        when(promptHelper.promptString(eq("? Auto-resolve matching transactions silently in future? (Y/n)"), eq("Y"), any(), any(), any()))
+                .thenReturn(Optional.of("Y"));
+
+        ByteArrayOutputStream out = mockTerminalInput("r");
+
+        commands.review(stmtId);
+
+        ArgumentCaptor<SaveRule> saveRuleCaptor = ArgumentCaptor.forClass(SaveRule.class);
+        verify(reviewService).saveRuleAndAutoResolve(
+                eq(txnId), saveRuleCaptor.capture(), eq(TxnType.PURCHASE), eq(TxnCategory.TRAVEL), eq(false));
+        assertThat(saveRuleCaptor.getValue().isAutoReview()).isTrue();
+        assertThat(out.toString())
+                .contains("✓ Rule saved")
+                .contains("[auto-resolve: on]");
+    }
+
+    @Test
+    @DisplayName("review Enter on pre-categorized transaction displays ✅, confirms, and advances")
+    void review_preCategorizedTransaction_enterConfirmsAndAdvances() throws Exception {
+        Long stmtId = 203L;
+        Long txnId = 13L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(420.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("SWIGGY")
+                .mode(TxnMode.UPI)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.FOOD)
+                .reviewRemarks("Lunch order")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        ByteArrayOutputStream out = mockTerminalInput("\n");
+
+        commands.review(stmtId);
+
+        verify(reviewService).resolveTransaction(txnId, TxnType.PURCHASE, TxnCategory.FOOD, "Lunch order", null);
+        String console = out.toString();
+        assertThat(console)
+                .contains("[1/1] ✅")
+                .contains("PURCHASE | FOOD | Lunch order")
+                .contains("[Enter] Confirm  [c] Change Category  [s] Split  [r] Save Rule  [n/→] Next  [p/←] Prev  [q] Quit")
+                .contains("✓ Resolved")
+                .contains("✓ Review completed");
+    }
+
+    @Test
+    @DisplayName("review displays pre-categorized transaction with remarks truncated to 15 characters")
+    void review_preCategorizedTransaction_truncatesLongRemarks() throws Exception {
+        Long stmtId = 206L;
+        Long txnId = 16L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(300.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("DEVEERAMMA GID")
+                .mode(TxnMode.UPI)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.FUN_AND_PLAY)
+                .reviewRemarks("Badminton court with 4 friends")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        ByteArrayOutputStream out = mockTerminalInput("\n");
+
+        commands.review(stmtId);
+
+        String console = out.toString();
+        assertThat(console)
+                .contains("[1/1] ✅")
+                .contains("PURCHASE | FUN_AND_PLAY | Badminton co...")
+                .contains("✓ Resolved");
+    }
+
+    @Test
+    @DisplayName("review 'c' on pre-categorized transaction allows overriding category")
+    void review_preCategorizedTransaction_cOverridesCategory() throws Exception {
+        Long stmtId = 204L;
+        Long txnId = 14L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(999.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("AMAZON")
+                .mode(TxnMode.UPI)
+                .type(TxnType.PURCHASE)
+                .category(TxnCategory.FOOD)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        when(promptHelper.promptSelectSingleItem(eq("Select type:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of("PURCHASE"));
+        when(promptHelper.promptSelectSingleItem(eq("Select category:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of("SHOPPING"));
+        when(promptHelper.promptString(eq("Review remarks (optional):"), eq(null), any(), any(), any()))
+                .thenReturn(Optional.of("Electronics"));
+
+        ByteArrayOutputStream out = mockTerminalInput("c");
+
+        commands.review(stmtId);
+
+        verify(reviewService).resolveTransaction(txnId, TxnType.PURCHASE, TxnCategory.SHOPPING, "Electronics", null);
+        String console = out.toString();
+        assertThat(console)
+                .contains("[1/1] ✅")
+                .contains("✓ Resolved")
+                .contains("✓ Review completed");
+    }
+
+    @Test
+    @DisplayName("review Enter on uncategorized transaction opens categorization flow without ✅")
+    void review_uncategorizedTransaction_enterOpensCategorization() throws Exception {
+        Long stmtId = 205L;
+        Long txnId = 15L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(250.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("LOCAL SHOP")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        when(promptHelper.promptSelectSingleItem(eq("Select type:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of("PURCHASE"));
+        when(promptHelper.promptSelectSingleItem(eq("Select category:"), any(), eq(5), any(), any(), any()))
+                .thenReturn(Optional.of("MISCELLANEOUS"));
+        when(promptHelper.promptString(eq("Review remarks (optional):"), eq(null), any(), any(), any()))
+                .thenReturn(Optional.empty());
+
+        ByteArrayOutputStream out = mockTerminalInput("\r");
+
+        commands.review(stmtId);
+
+        verify(reviewService).resolveTransaction(txnId, TxnType.PURCHASE, TxnCategory.MISCELLANEOUS, null, null);
+        String console = out.toString();
+        assertThat(console)
+                .doesNotContain("✅")
+                .doesNotContain("| null")
+                .contains("[c/Enter] Categorize  [s] Split  [r] Save Rule  [n/→] Next  [p/←] Prev  [q] Quit")
+                .contains("✓ Resolved");
     }
 }

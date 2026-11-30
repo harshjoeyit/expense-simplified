@@ -1,7 +1,9 @@
 ## App
 
 ### Dev setup
-1. Running the CLI: mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev"
+1. Running the CLI: 
+    a) ./startup-dev.sh
+    b) mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dspring.profiles.active=dev" 
 
 ## For later 
 1. Transaction comment may have typos (mikk for milk), or have a different language (doodh for milk), 
@@ -23,4 +25,3 @@
        ├── transactions
        ├── issues
        └── summary
-3. 

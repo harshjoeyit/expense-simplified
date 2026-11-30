@@ -207,9 +207,11 @@ public class ReviewService {
             if (matches) {
                 pendingTxn.setType(txnType);
                 pendingTxn.setCategory(txnCategory);
-                pendingTxn.setReviewStatus(TxnReviewStatus.AUTO_REVIEWED);
+                if (saveRule.isAutoReview()) {
+                    pendingTxn.setReviewStatus(TxnReviewStatus.AUTO_REVIEWED);
+                    otherAutoResolvedCount++;
+                }
                 transactionRepository.saveTransaction(pendingTxn);
-                otherAutoResolvedCount++;
             }
         }
 
