@@ -7,6 +7,7 @@ import io.github.harshjoeyit.core.model.FileType;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.SaveRule;
 import io.github.harshjoeyit.core.model.Statement;
+import io.github.harshjoeyit.core.model.StatementReviewStatus;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
 import io.github.harshjoeyit.core.parse.model.TxnDirection;
@@ -1175,5 +1176,152 @@ class StatementCommandsTest {
                 .doesNotContain("| null")
                 .contains("[c/Enter] Categorize  [s] Split  [r] Save Rule  [n/→] Next  [p/←] Prev  [q] Quit")
                 .contains("✓ Resolved");
+    }
+
+    @Test
+    @DisplayName("review when enrichment failed prompts with clean error and dismisses on CONTINUE")
+    void review_whenEnrichmentFailed_promptsAndDismissesOnContinue() throws Exception {
+        Long stmtId = 1L;
+        Long txnId = 10L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("LOCAL SHOP")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        when(enrichmentService.isEnabled()).thenReturn(true);
+        when(enrichmentService.getStatus(stmtId)).thenReturn(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED);
+        when(enrichmentService.getErrorMessage(stmtId)).thenReturn("Connection timed out (read timed out)");
+
+        when(promptHelper.promptSelectSingleItem(
+                eq("⚠️ Email enrichment failed (Connection timed out (read timed out)):"),
+                any(),
+                eq(2),
+                any(),
+                any(),
+                any()
+        )).thenReturn(Optional.of("CONTINUE"));
+
+        mockTerminalInput("q\n");
+
+        commands.review(stmtId);
+
+        verify(enrichmentService).dismissFailure(stmtId);
+    }
+
+    @Test
+    @DisplayName("review skips failure prompt when failure was already dismissed in current session")
+    void review_whenEnrichmentFailedAndAlreadyDismissed_skipsPrompt() throws Exception {
+        Long stmtId = 1L;
+        Long txnId = 10L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("LOCAL SHOP")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        when(enrichmentService.isEnabled()).thenReturn(true);
+        when(enrichmentService.getStatus(stmtId)).thenReturn(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED);
+        when(enrichmentService.isFailureDismissed(stmtId)).thenReturn(true);
+
+        mockTerminalInput("q\n");
+
+        commands.review(stmtId);
+
+        org.mockito.Mockito.verifyNoInteractions(promptHelper);
+        org.mockito.Mockito.verify(enrichmentService, org.mockito.Mockito.never()).dismissFailure(stmtId);
+    }
+
+    @Test
+    @DisplayName("review when enrichment failed and RETRY selected retries and waits for completion")
+    void review_whenEnrichmentFailedAndRetrySelected_retriesAndWaits() throws Exception {
+        Long stmtId = 1L;
+        Long txnId = 10L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(200.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("SWIGGY")
+                .mode(TxnMode.UPI)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        when(enrichmentService.isEnabled()).thenReturn(true);
+        when(enrichmentService.getStatus(stmtId)).thenReturn(
+                io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED,
+                io.github.harshjoeyit.enrichment.model.EnrichmentStatus.IN_PROGRESS,
+                io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED
+        );
+        when(enrichmentService.getErrorMessage(stmtId)).thenReturn("Email connection timed out");
+        when(enrichmentService.isFailureDismissed(stmtId)).thenReturn(false);
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<org.springframework.shell.component.support.SelectorItem<String>>> optionsCaptor =
+                org.mockito.ArgumentCaptor.forClass(List.class);
+
+        when(promptHelper.promptSelectSingleItem(
+                eq("⚠️ Email enrichment failed (Email connection timed out):"),
+                optionsCaptor.capture(),
+                eq(2),
+                any(),
+                any(),
+                any()
+        )).thenReturn(Optional.of("RETRY"));
+
+        ByteArrayOutputStream out = mockTerminalInput("q\n");
+
+        commands.review(stmtId);
+
+        assertThat(optionsCaptor.getValue())
+                .extracting(org.springframework.shell.component.support.SelectorItem::getName)
+                .containsExactly("Continue review without enrichment", "Retry enrichment");
+        verify(enrichmentService).retryEnrichment(stmtId);
+        assertThat(out.toString()).contains("✓ Email enrichment completed successfully");
+    }
+
+    @Test
+    @DisplayName("listStatements renders Enrichment column in table")
+    void listStatements_rendersEnrichmentColumn() {
+        Statement stmt = Statement.builder()
+                .id(1L)
+                .instrumentId("HDFC_ACC")
+                .filePath("/path/stmt.csv")
+                .createdAt(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED)
+                .build();
+
+        StatementService.StatementSummary summary = new StatementService.StatementSummary(stmt, 5, 2);
+        when(statementService.getStatementSummaries(3)).thenReturn(List.of(summary));
+
+        String rendered = commands.listStatements(3);
+
+        assertThat(rendered)
+                .contains("Enrichment")
+                .contains("COMPLETED");
     }
 }

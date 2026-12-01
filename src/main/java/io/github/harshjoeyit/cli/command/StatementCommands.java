@@ -920,8 +920,8 @@ public class StatementCommands extends AbstractShellComponent {
     private String renderStatementsTable(List<StatementService.StatementSummary> summaries) {
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-        String[][] data = new String[summaries.size() + 1][6];
-        data[0] = new String[]{"Statement ID", "Instrument", "Uploaded At", "File", "Status", "Review Progress"};
+        String[][] data = new String[summaries.size() + 1][7];
+        data[0] = new String[]{"Statement ID", "Instrument", "Uploaded At", "File", "Status", "Enrichment", "Review Progress"};
 
         for (int i = 0; i < summaries.size(); i++) {
             StatementService.StatementSummary summary = summaries.get(i);
@@ -930,6 +930,7 @@ public class StatementCommands extends AbstractShellComponent {
             String createdAtStr = stmt.createdAt() != null ? stmt.createdAt().format(dtf) : "-";
             String filename = stmt.filePath() != null ? new File(stmt.filePath()).getName() : "-";
             String status = stmt.reviewStatus() != null ? stmt.reviewStatus().name() : "-";
+            String enrichment = stmt.enrichmentStatus() != null ? stmt.enrichmentStatus().name() : "-";
             String progress = summary.pendingTransactions() == 0
                     ? "✓ Completed (" + summary.totalTransactions() + ")"
                     : summary.pendingTransactions() + " / " + summary.totalTransactions() + " pending";
@@ -940,6 +941,7 @@ public class StatementCommands extends AbstractShellComponent {
                     createdAtStr,
                     filename,
                     status,
+                    enrichment,
                     progress
             };
         }
@@ -996,51 +998,58 @@ public class StatementCommands extends AbstractShellComponent {
             );
 
             if (choice.isPresent() && "WAIT".equals(choice.get())) {
-                int initialTimeout = getSettingInt(AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS, 60);
-                int extensionTimeout = getSettingInt(AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS, 30);
-
-                boolean completed = waitForEnrichmentWithProgress(statementId, initialTimeout, "Waiting for email enrichment", writer);
-
-                if (!completed && enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
-                    writer.println(String.format("%n⚠️ Email enrichment is taking longer than expected (waited %ds).", initialTimeout));
-                    writer.flush();
-
-                    List<SelectorItem<String>> extOptions = List.of(
-                            SelectorItem.of(String.format("Yes, wait %d more seconds", extensionTimeout), "WAIT"),
-                            SelectorItem.of("No, continue review without waiting", "CONTINUE")
-                    );
-
-                    Optional<String> extChoice = promptSelectSingleItem(
-                            String.format("Would you like to wait an additional %d seconds?", extensionTimeout),
-                            extOptions, 2
-                    );
-
-                    if (extChoice.isPresent() && "WAIT".equals(extChoice.get())) {
-                        completed = waitForEnrichmentWithProgress(statementId, extensionTimeout, "Waiting additional time", writer);
-                        if (!completed && enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
-                            writer.println(String.format("%n⚠️ Email enrichment is still running in background. Continuing review without items.%n"));
-                            writer.flush();
-                        }
-                    }
-                }
+                waitForEnrichmentWithExtension(statementId, writer);
             }
-        } else if (status == EnrichmentStatus.FAILED) {
+        } else if (status == EnrichmentStatus.FAILED && !enrichmentService.isFailureDismissed(statementId)) {
             String errorMsg = enrichmentService.getErrorMessage(statementId);
             String title = (errorMsg != null && !errorMsg.isBlank())
                     ? "⚠️ Email enrichment failed (" + errorMsg + "):"
                     : "⚠️ Email enrichment failed:";
 
             List<SelectorItem<String>> options = List.of(
-                    SelectorItem.of("Retry enrichment in background", "RETRY"),
-                    SelectorItem.of("Continue review without enrichment", "CONTINUE")
+                    SelectorItem.of("Continue review without enrichment", "CONTINUE"),
+                    SelectorItem.of("Retry enrichment", "RETRY")
             );
 
             Optional<String> choice = promptSelectSingleItem(title, options, 2);
 
             if (choice.isPresent() && "RETRY".equals(choice.get())) {
-                writer.println("Retrying email enrichment in background...");
+                writer.println("Retrying email enrichment...");
                 writer.flush();
                 enrichmentService.retryEnrichment(statementId);
+                waitForEnrichmentWithExtension(statementId, writer);
+            } else {
+                enrichmentService.dismissFailure(statementId);
+            }
+        }
+    }
+
+    private void waitForEnrichmentWithExtension(Long statementId, PrintWriter writer) {
+        int initialTimeout = getSettingInt(AppSettingKey.ENRICHMENT_WAIT_TIMEOUT_SECONDS, 60);
+        int extensionTimeout = getSettingInt(AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS, 30);
+
+        boolean completed = waitForEnrichmentWithProgress(statementId, initialTimeout, "Waiting for email enrichment", writer);
+
+        if (!completed && enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
+            writer.println(String.format("%n⚠️ Email enrichment is taking longer than expected (waited %ds).", initialTimeout));
+            writer.flush();
+
+            List<SelectorItem<String>> extOptions = List.of(
+                    SelectorItem.of(String.format("Yes, wait %d more seconds", extensionTimeout), "WAIT"),
+                    SelectorItem.of("No, continue review without waiting", "CONTINUE")
+            );
+
+            Optional<String> extChoice = promptSelectSingleItem(
+                    String.format("Would you like to wait an additional %d seconds?", extensionTimeout),
+                    extOptions, 2
+            );
+
+            if (extChoice.isPresent() && "WAIT".equals(extChoice.get())) {
+                completed = waitForEnrichmentWithProgress(statementId, extensionTimeout, "Waiting additional time", writer);
+                if (!completed && enrichmentService.getStatus(statementId) == EnrichmentStatus.IN_PROGRESS) {
+                    writer.println(String.format("%n⚠️ Email enrichment is still running in background. Continuing review without items.%n"));
+                    writer.flush();
+                }
             }
         }
     }

@@ -225,10 +225,10 @@ public class ReviewService {
 
     // Save statement with review status as completed
     private void markStatementAsReviewComplete(Long statementId) throws InvalidStatementId {
-        Statement statement = statementRepository.findById(statementId).orElseThrow(
+        statementRepository.findById(statementId).orElseThrow(
                 () -> new InvalidStatementId("Invalid Id: " + statementId)
         );
-        statementRepository.saveStatement(statement.withMarkComplete());
+        statementRepository.updateReviewStatus(statementId, StatementReviewStatus.COMPLETED);
     }
 
     public record ExistingRuleMatch(

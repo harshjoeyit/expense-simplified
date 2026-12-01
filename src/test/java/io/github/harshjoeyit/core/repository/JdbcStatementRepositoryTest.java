@@ -162,4 +162,115 @@ class JdbcStatementRepositoryTest {
         assertThat(latest).isPresent();
         assertThat(latest.get().id()).isEqualTo(newer.id());
     }
+
+    @Test
+    void saveAndFindById_persistsAndRetrievesEnrichmentStatusAndError() {
+        Long statementId = 100L;
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .fileType(FileType.DELIMITED)
+                .filePath("/path/to/statement.csv")
+                .instrumentId("HDFC_ACC")
+                .createdAt(now)
+                .updatedAt(now)
+                .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED)
+                .enrichmentError("Connection timed out")
+                .build();
+
+        repository.saveStatement(statement);
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent();
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED);
+        assertThat(found.get().enrichmentError()).isEqualTo("Connection timed out");
+    }
+
+    @Test
+    void saveStatement_updatesEnrichmentStatusOnConflict() {
+        Long statementId = 101L;
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .fileType(FileType.DELIMITED)
+                .filePath("/path/to/statement.csv")
+                .instrumentId("HDFC_ACC")
+                .createdAt(now)
+                .updatedAt(now)
+                .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.IN_PROGRESS)
+                .build();
+
+        repository.saveStatement(statement);
+
+        Statement updated = statement.toBuilder()
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED)
+                .enrichmentError(null)
+                .build();
+        repository.saveStatement(updated);
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent();
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED);
+        assertThat(found.get().enrichmentError()).isNull();
+    }
+
+    @Test
+    void updateEnrichmentStatus_updatesOnlyEnrichmentFieldsWithoutOverwritingReviewStatus() {
+        Long statementId = 102L;
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .fileType(FileType.DELIMITED)
+                .filePath("/path/to/statement.csv")
+                .instrumentId("HDFC_ACC")
+                .createdAt(now)
+                .updatedAt(now)
+                .reviewStatus(StatementReviewStatus.COMPLETED)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.IN_PROGRESS)
+                .build();
+        repository.saveStatement(statement);
+
+        repository.updateEnrichmentStatus(
+                statementId,
+                io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED,
+                "Email connection timed out"
+        );
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent();
+        assertThat(found.get().reviewStatus()).isEqualTo(StatementReviewStatus.COMPLETED);
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED);
+        assertThat(found.get().enrichmentError()).isEqualTo("Email connection timed out");
+    }
+
+    @Test
+    void updateReviewStatus_updatesOnlyReviewStatusWithoutOverwritingEnrichmentFields() {
+        Long statementId = 103L;
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .fileType(FileType.DELIMITED)
+                .filePath("/path/to/statement.csv")
+                .instrumentId("HDFC_ACC")
+                .createdAt(now)
+                .updatedAt(now)
+                .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED)
+                .enrichmentError(null)
+                .build();
+        repository.saveStatement(statement);
+
+        repository.updateReviewStatus(statementId, StatementReviewStatus.COMPLETED);
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent();
+        assertThat(found.get().reviewStatus()).isEqualTo(StatementReviewStatus.COMPLETED);
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED);
+    }
 }

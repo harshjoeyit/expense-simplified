@@ -3,6 +3,7 @@ package io.github.harshjoeyit.core.repository;
 import io.github.harshjoeyit.core.model.FileType;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.model.StatementReviewStatus;
+import io.github.harshjoeyit.enrichment.model.EnrichmentStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.RowMapper;
@@ -22,13 +23,17 @@ public class JdbcStatementRepository implements StatementRepository {
 
     // RowMapper to map SQLite columns to Java models, Enums, and LocalDateTime
     private static final RowMapper<Statement> ROW_MAPPER = (rs, rowNum) -> {
-        // Columns in DB: id, file_type, file_path, instrument_id, review_status, created_at, updated_at
+        // Columns in DB: id, file_type, file_path, instrument_id, review_status, enrichment_status, enrichment_error, created_at, updated_at
         FileType fileType = rs.getString("file_type") != null
                 ? FileType.valueOf(rs.getString("file_type"))
                 : null;
         StatementReviewStatus statementReviewStatus = rs.getString("review_status") != null
                 ? StatementReviewStatus.valueOf(rs.getString("review_status"))
                 : null;
+        EnrichmentStatus enrichmentStatus = rs.getString("enrichment_status") != null
+                ? EnrichmentStatus.valueOf(rs.getString("enrichment_status"))
+                : EnrichmentStatus.NOT_STARTED;
+        String enrichmentError = rs.getString("enrichment_error");
 
         return Statement.builder()
                 .id(rs.getLong("id"))
@@ -36,6 +41,8 @@ public class JdbcStatementRepository implements StatementRepository {
                 .filePath(rs.getString("file_path"))
                 .instrumentId(rs.getString("instrument_id"))
                 .reviewStatus(statementReviewStatus)
+                .enrichmentStatus(enrichmentStatus)
+                .enrichmentError(enrichmentError)
                 .createdAt(LocalDateTime.parse(rs.getString("created_at")))
                 .updatedAt(LocalDateTime.parse(rs.getString("updated_at")))
                 .build();
@@ -80,11 +87,12 @@ public class JdbcStatementRepository implements StatementRepository {
 
         LocalDateTime createdAt = statement.createdAt() != null ? statement.createdAt() : LocalDateTime.now();
         LocalDateTime updatedAt = statement.updatedAt() != null ? statement.updatedAt() : LocalDateTime.now();
+        EnrichmentStatus enrichmentStatus = statement.enrichmentStatus() != null ? statement.enrichmentStatus() : EnrichmentStatus.NOT_STARTED;
 
         if (statement.id() == null) {
             String sql = """
-                    INSERT INTO statements (file_type, file_path, instrument_id, review_status, created_at, updated_at)
-                    VALUES (:fileType, :filePath, :instrumentId, :reviewStatus, :createdAt, :updatedAt)
+                    INSERT INTO statements (file_type, file_path, instrument_id, review_status, enrichment_status, enrichment_error, created_at, updated_at)
+                    VALUES (:fileType, :filePath, :instrumentId, :reviewStatus, :enrichmentStatus, :enrichmentError, :createdAt, :updatedAt)
                     RETURNING id
                     """;
 
@@ -93,6 +101,8 @@ public class JdbcStatementRepository implements StatementRepository {
                     .param("filePath", statement.filePath())
                     .param("instrumentId", statement.instrumentId())
                     .param("reviewStatus", statement.reviewStatus() != null ? statement.reviewStatus().name() : null)
+                    .param("enrichmentStatus", enrichmentStatus.name())
+                    .param("enrichmentError", statement.enrichmentError())
                     .param("createdAt", createdAt.toString())
                     .param("updatedAt", updatedAt.toString())
                     .query(Long.class)
@@ -106,16 +116,20 @@ public class JdbcStatementRepository implements StatementRepository {
                     .filePath(statement.filePath())
                     .instrumentId(statement.instrumentId())
                     .reviewStatus(statement.reviewStatus())
+                    .enrichmentStatus(enrichmentStatus)
+                    .enrichmentError(statement.enrichmentError())
                     .createdAt(createdAt)
                     .updatedAt(updatedAt)
                     .build();
         } else {
             String sql = """
-                    INSERT INTO statements (id, file_type, file_path, instrument_id, review_status, created_at, updated_at)
-                    VALUES (:id, :fileType, :filePath, :instrumentId, :reviewStatus, :createdAt, :updatedAt)
+                    INSERT INTO statements (id, file_type, file_path, instrument_id, review_status, enrichment_status, enrichment_error, created_at, updated_at)
+                    VALUES (:id, :fileType, :filePath, :instrumentId, :reviewStatus, :enrichmentStatus, :enrichmentError, :createdAt, :updatedAt)
                     ON CONFLICT(id) DO UPDATE SET
-                        review_status = excluded.review_status,
-                        updated_at    = excluded.updated_at
+                        review_status     = excluded.review_status,
+                        enrichment_status = excluded.enrichment_status,
+                        enrichment_error  = excluded.enrichment_error,
+                        updated_at        = excluded.updated_at
                     """;
 
             jdbcClient.sql(sql)
@@ -124,6 +138,8 @@ public class JdbcStatementRepository implements StatementRepository {
                     .param("filePath", statement.filePath())
                     .param("instrumentId", statement.instrumentId())
                     .param("reviewStatus", statement.reviewStatus() != null ? statement.reviewStatus().name() : null)
+                    .param("enrichmentStatus", enrichmentStatus.name())
+                    .param("enrichmentError", statement.enrichmentError())
                     .param("createdAt", createdAt.toString())
                     .param("updatedAt", updatedAt.toString())
                     .update();
@@ -131,5 +147,43 @@ public class JdbcStatementRepository implements StatementRepository {
             log.info("Statement upserted in SQLite: {}", statement.id());
             return statement;
         }
+    }
+
+    @Override
+    public void updateEnrichmentStatus(Long statementId, EnrichmentStatus status, String error) {
+        if (statementId == null || status == null) {
+            return;
+        }
+        String sql = """
+                UPDATE statements
+                SET enrichment_status = :enrichmentStatus,
+                    enrichment_error  = :enrichmentError,
+                    updated_at        = :updatedAt
+                WHERE id = :id
+                """;
+        jdbcClient.sql(sql)
+                .param("id", statementId)
+                .param("enrichmentStatus", status.name())
+                .param("enrichmentError", error)
+                .param("updatedAt", LocalDateTime.now().toString())
+                .update();
+    }
+
+    @Override
+    public void updateReviewStatus(Long statementId, StatementReviewStatus reviewStatus) {
+        if (statementId == null || reviewStatus == null) {
+            return;
+        }
+        String sql = """
+                UPDATE statements
+                SET review_status = :reviewStatus,
+                    updated_at    = :updatedAt
+                WHERE id = :id
+                """;
+        jdbcClient.sql(sql)
+                .param("id", statementId)
+                .param("reviewStatus", reviewStatus.name())
+                .param("updatedAt", LocalDateTime.now().toString())
+                .update();
     }
 }

@@ -407,13 +407,7 @@ class ReviewServiceTest {
         // Assert
         verify(transactionRepository).saveTransaction(txn);
         verify(statementRepository).findById(statementId);
-
-        ArgumentCaptor<Statement> statementCaptor = ArgumentCaptor.forClass(Statement.class);
-        verify(statementRepository).saveStatement(statementCaptor.capture());
-        Statement savedStatement = statementCaptor.getValue();
-        // review status should be complete for the statement
-        assertThat(savedStatement.id()).isEqualTo(statementId);
-        assertThat(savedStatement.reviewStatus()).isEqualTo(StatementReviewStatus.COMPLETED);
+        verify(statementRepository).updateReviewStatus(statementId, StatementReviewStatus.COMPLETED);
     }
 
     @Test
@@ -622,6 +616,6 @@ class ReviewServiceTest {
 
         assertThat(resolved).isEqualTo(1);
         verify(transactionRepository).saveTransaction(enriched1);
-        verify(statementRepository).saveStatement(any(Statement.class));
+        verify(statementRepository).updateReviewStatus(statementId, StatementReviewStatus.COMPLETED);
     }
 }

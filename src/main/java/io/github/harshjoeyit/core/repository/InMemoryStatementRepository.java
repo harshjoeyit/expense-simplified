@@ -1,10 +1,13 @@
 package io.github.harshjoeyit.core.repository;
 
 import io.github.harshjoeyit.core.model.Statement;
+import io.github.harshjoeyit.core.model.StatementReviewStatus;
+import io.github.harshjoeyit.enrichment.model.EnrichmentStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -53,6 +56,8 @@ public class InMemoryStatementRepository implements StatementRepository {
                     .filePath(statement.filePath())
                     .instrumentId(statement.instrumentId())
                     .reviewStatus(statement.reviewStatus())
+                    .enrichmentStatus(statement.enrichmentStatus())
+                    .enrichmentError(statement.enrichmentError())
                     .createdAt(statement.createdAt())
                     .updatedAt(statement.updatedAt())
                     .build();
@@ -60,5 +65,28 @@ public class InMemoryStatementRepository implements StatementRepository {
         this.statements.put(toSave.id(), toSave);
         log.info("statement upserted: {}", toSave);
         return toSave;
+    }
+
+    @Override
+    public void updateEnrichmentStatus(Long statementId, EnrichmentStatus status, String error) {
+        if (statementId == null || status == null) {
+            return;
+        }
+        statements.computeIfPresent(statementId, (id, existing) -> existing.toBuilder()
+                .enrichmentStatus(status)
+                .enrichmentError(error)
+                .updatedAt(LocalDateTime.now())
+                .build());
+    }
+
+    @Override
+    public void updateReviewStatus(Long statementId, StatementReviewStatus reviewStatus) {
+        if (statementId == null || reviewStatus == null) {
+            return;
+        }
+        statements.computeIfPresent(statementId, (id, existing) -> existing.toBuilder()
+                .reviewStatus(reviewStatus)
+                .updatedAt(LocalDateTime.now())
+                .build());
     }
 }

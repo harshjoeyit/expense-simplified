@@ -90,4 +90,69 @@ class InMemoryStatementRepositoryTest {
         Optional<Statement> latest = repository.findLatest();
         assertThat(latest).isPresent().contains(newer);
     }
+
+    @Test
+    void saveAndFindById_persistsEnrichmentStatusAndError() {
+        Long statementId = 1L;
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .fileType(FileType.DELIMITED)
+                .filePath("/path/to/statement.csv")
+                .instrumentId("HDFC_ACC")
+                .createdAt(LocalDateTime.now())
+                .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED)
+                .enrichmentError("Read timed out")
+                .build();
+
+        repository.saveStatement(statement);
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent().contains(statement);
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED);
+        assertThat(found.get().enrichmentError()).isEqualTo("Read timed out");
+    }
+
+    @Test
+    void updateEnrichmentStatus_updatesOnlyEnrichmentFieldsWithoutOverwritingReviewStatus() {
+        Long statementId = 10L;
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .instrumentId("HDFC_ACC")
+                .reviewStatus(StatementReviewStatus.COMPLETED)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.IN_PROGRESS)
+                .build();
+        repository.saveStatement(statement);
+
+        repository.updateEnrichmentStatus(
+                statementId,
+                io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED,
+                "Email connection timed out"
+        );
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent();
+        assertThat(found.get().reviewStatus()).isEqualTo(StatementReviewStatus.COMPLETED);
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.FAILED);
+        assertThat(found.get().enrichmentError()).isEqualTo("Email connection timed out");
+    }
+
+    @Test
+    void updateReviewStatus_updatesOnlyReviewStatusWithoutOverwritingEnrichmentFields() {
+        Long statementId = 11L;
+        Statement statement = Statement.builder()
+                .id(statementId)
+                .instrumentId("HDFC_ACC")
+                .reviewStatus(StatementReviewStatus.PENDING_REVIEW)
+                .enrichmentStatus(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED)
+                .build();
+        repository.saveStatement(statement);
+
+        repository.updateReviewStatus(statementId, StatementReviewStatus.COMPLETED);
+
+        Optional<Statement> found = repository.findById(statementId);
+        assertThat(found).isPresent();
+        assertThat(found.get().reviewStatus()).isEqualTo(StatementReviewStatus.COMPLETED);
+        assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED);
+    }
 }
