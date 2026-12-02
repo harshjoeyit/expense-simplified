@@ -1,0 +1,136 @@
+Spring Boot
+    │
+    ├── Parser Registry
+    ├── Mapping Service
+    ├── Review Service
+    └── Validation Service
+
+while core domain logic should ideally remain ordinary Java:
+
+Transaction
+Counterparty
+Parser result
+Mapping
+Validation result
+
+================================================================================
+BANK & CREDIT CARD STATEMENT SOURCES AND PARSER RESEARCH
+================================================================================
+
+1. OVERVIEW
+--------------------------------------------------------------------------------
+This section documents reliable sources for bank and credit card statement formats 
+(CSV, TSV, and PDF). It helps guide the implementation of new bank parsers without 
+relying on outdated or inaccurate data formats.
+
+Due to privacy regulations (DPDP Act, RBI rules), public platforms ban real personal 
+banking data. However, active open-source parsers, official bank guides, and community 
+forums provide accurate reference schemas and screenshots.
+
+
+2. HIGH-TRUST REFERENCE REPOSITORIES (CURRENT SCHEMAS & FIXTURES)
+--------------------------------------------------------------------------------
+Refer to these active open-source projects for current column headers, regex rules, 
+and synthetic statement fixtures:
+
+- stmtforge (madhav921/Card-Statement-Analyser)
+  * URL: https://github.com/madhav921/Card-Statement-Analyser
+  * Scope: Credit card PDF statements.
+  * Banks: HDFC, ICICI, SBI Card, Axis, Kotak, IDFC First, Yes Bank.
+  * Notes: Actively maintained. Contains exact table extraction coordinates and 
+    regex for transaction tables, dates, and amounts.
+
+- india2actual (emilgeo/india2actual)
+  * URL: https://github.com/emilgeo/india2actual
+  * Scope: Bank account statements (CSV, XLS, PDF) and UPI narration cleaning.
+  * Banks: ICICI, SBI, HDFC, Axis, Federal Bank.
+  * Notes: Contains synthetic test fixtures under fixtures/. Validates running 
+    balances row by row.
+
+- beancount-importers-india (prabusw/beancount-importers-india)
+  * URL: https://github.com/prabusw/beancount-importers-india
+  * Scope: Savings account statement exports (CSV and TSV).
+  * Banks: ICICI, SBI.
+  * Notes: Documents exact column headers produced by bank net-banking portals.
+
+- credit_card_parser (khushalmewani/credit_card_parser)
+  * URL: https://github.com/khushalmewani/credit_card_parser
+  * Scope: Credit card statement key metadata extraction.
+  * Banks: HDFC, SBI, Axis, ICICI, IDFC First.
+  * Notes: Uses modular strategy pattern and clean field extraction models.
+
+- CardQL (ananyaem/CardQL)
+  * URL: https://github.com/ananyaem/CardQL
+  * Scope: Credit card statement parser (IMAP / PDF to CSV/SQLite).
+  * Banks: ICICI, SBI, Axis, HDFC.
+
+
+3. OFFICIAL BANK GUIDES & SCREENSHOTS (OFFICIAL VISUAL SOURCES)
+--------------------------------------------------------------------------------
+Banks publish visual statement explainers with annotated screenshots showing 
+every field and table column:
+
+- SBI Card:
+  * "Understand your monthly statement" interactive guide on sbicard.com.
+  * Shows full visual layout, billing cycle, transaction summary, and item list.
+
+- ICICI Bank:
+  * "Know your credit card statement" / "How to read credit card statement" on icicibank.com.
+  * Shows sample credit card statements and savings account summary tables.
+
+- Axis Bank:
+  * "How to read credit card statement" guide on axisbank.com.
+  * Shows visual breakdowns of charges, dates, and itemized billing lines.
+
+
+4. COMMUNITY FORUMS (DATED REAL-WORLD SCREENSHOTS)
+--------------------------------------------------------------------------------
+Use community forums to verify recent changes to statement formats:
+
+- Technofino Community (technofino.in/community):
+  * Active Indian credit card community.
+  * Members regularly share redacted statement screenshots for recent billing cycles.
+
+- Reddit (r/CreditCardsIndia):
+  * Active subreddit with date-stamped statement screenshots and discussions on bank statement changes.
+
+
+5. UNRELIABLE / OUTDATED SOURCES TO AVOID
+--------------------------------------------------------------------------------
+- Generic Kaggle Datasets:
+  * Usually contain artificial tables with generic names (e.g., Transaction_Date, Amount).
+  * Do not match actual net-banking CSV exports or PDF table layouts.
+
+- Outdated GitHub Repositories (Inactive > 2–3 years):
+  * Indian bank net-banking portals change formats periodically. Old parsers fail 
+    on current statement exports.
+
+
+6. COMMON FORMAT TRAPS & BANK QUIRKS
+--------------------------------------------------------------------------------
+- SBI Savings Account:
+  * Often names downloads .xls, but the content is actually tab-separated values (TSV) 
+    or HTML tables.
+
+- ICICI Bank:
+  * NetBanking CSV downloads, "Detailed Statement" downloads, and iMobile exports 
+    use different column headers and date formats.
+
+- Credit Card PDF Password Schemes:
+  * Almost all Indian credit card statement PDFs are password-protected.
+  * Standard passwords combine lower-case name letters, date of birth (DDMM), and 
+    PAN or last 4 card digits.
+
+- Unquoted Commas in CSV Narration:
+  * Indian banks often put commas in narration strings without enclosing them in quotes.
+  * Delimited parsers must handle varying column counts caused by unquoted commas.
+
+
+7. RECOMMENDED IMPLEMENTATION STEPS FOR NEW PARSERS
+--------------------------------------------------------------------------------
+1. Select target bank (e.g., ICICI or SBI savings account / credit card).
+2. Inspect schema and regex in stmtforge or india2actual.
+3. Create a synthetic test statement under src/test/resources/.
+4. Write unit tests asserting NormalizedTransaction properties.
+5. Implement parser class implementing io.github.harshjoeyit.core.parse.Parser.
+6. Register parser in application configuration and statement service.
