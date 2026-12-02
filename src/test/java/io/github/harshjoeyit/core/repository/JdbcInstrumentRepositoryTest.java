@@ -111,22 +111,33 @@ class JdbcInstrumentRepositoryTest {
     }
 
     @Test
-    void init_doesNotOverwriteExistingDatabaseRecords() {
-        // Pre-insert an instrument that exists in instruments.yml with a customized description
-        Instrument customized = Instrument.builder()
-                .id("hdfc-sal-acc")
-                .description("Custom User Description")
-                .maskedNum("XXX1234")
+    void findAll_returnsAllInstrumentsSortedById() {
+        instrumentRepository.saveInstrument(Instrument.builder()
+                .id("z-card")
+                .description("Z Card")
+                .statementType(StatementType.SCAPIA_CC)
+                .build());
+        instrumentRepository.saveInstrument(Instrument.builder()
+                .id("a-acc")
+                .description("A Account")
                 .statementType(StatementType.HDFC_ACC)
-                .build();
+                .build());
 
-        instrumentRepository.saveInstrument(customized);
+        List<Instrument> all = instrumentRepository.findAll();
+        assertThat(all).extracting(Instrument::id).containsExactly("a-acc", "z-card");
+    }
 
-        // Run init() again (simulating subsequent app startups)
-        instrumentRepository.init();
+    @Test
+    void deleteById_removesInstrument() {
+        instrumentRepository.saveInstrument(Instrument.builder()
+                .id("temp-acc")
+                .description("Temporary Account")
+                .statementType(StatementType.HDFC_ACC)
+                .build());
+        assertThat(instrumentRepository.findById("temp-acc")).isPresent();
 
-        Optional<Instrument> found = instrumentRepository.findById("hdfc-sal-acc");
-        assertThat(found).isPresent();
-        assertThat(found.get().description()).isEqualTo("Custom User Description");
+        instrumentRepository.deleteById("temp-acc");
+
+        assertThat(instrumentRepository.findById("temp-acc")).isEmpty();
     }
 }

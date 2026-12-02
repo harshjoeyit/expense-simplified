@@ -1,7 +1,20 @@
 package io.github.harshjoeyit.cli.command;
 
+import lombok.Getter;
+
+@Getter
 public enum StatementType {
-    HDFC_ACC,
-    HDFC_CC,
-    SCAPIA_CC
+    HDFC_ACC("HDFC Bank Account"),
+    HDFC_CC("HDFC Credit Card"),
+    SCAPIA_CC("Scapia Credit Card");
+
+    private final String description;
+
+    StatementType(String description) {
+        this.description = description;
+    }
+
+    public String getDisplayLabel() {
+        return description + " (" + name() + ")";
+    }
 }

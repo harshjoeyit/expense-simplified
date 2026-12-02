@@ -186,4 +186,16 @@ public class JdbcStatementRepository implements StatementRepository {
                 .param("updatedAt", LocalDateTime.now().toString())
                 .update();
     }
+
+    @Override
+    public long countByInstrumentId(String instrumentId) {
+        if (instrumentId == null || instrumentId.isBlank()) {
+            return 0;
+        }
+        return jdbcClient.sql("SELECT COUNT(*) FROM statements WHERE instrument_id = :instrumentId")
+                .param("instrumentId", instrumentId)
+                .query(Long.class)
+                .optional()
+                .orElse(0L);
+    }
 }

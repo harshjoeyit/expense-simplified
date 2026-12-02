@@ -1324,4 +1324,30 @@ class StatementCommandsTest {
                 .contains("Enrichment")
                 .contains("COMPLETED");
     }
+
+    @Test
+    @DisplayName("parse guides user to instrument-add when no instruments exist")
+    void parse_whenNoInstrumentsConfigured_guidesUserToInstrumentAdd(@TempDir Path tempDir) throws Exception {
+        File file = Files.createFile(tempDir.resolve("stmt.csv")).toFile();
+        when(instrumentService.getStatementType("hdfc-acc")).thenReturn(Optional.empty());
+        when(instrumentService.getAllInstruments()).thenReturn(List.of());
+
+        String output = commands.parse(file, "hdfc-acc");
+
+        assertThat(output).contains("No instruments configured").contains("instrument-add");
+    }
+
+    @Test
+    @DisplayName("parse guides user to instruments/instrument-add when instrument ID is unknown")
+    void parse_whenUnknownInstrumentAndOthersExist_guidesUserToInstrumentsList(@TempDir Path tempDir) throws Exception {
+        File file = Files.createFile(tempDir.resolve("stmt.csv")).toFile();
+        when(instrumentService.getStatementType("missing-id")).thenReturn(Optional.empty());
+        when(instrumentService.getAllInstruments()).thenReturn(List.of(
+                io.github.harshjoeyit.core.model.Instrument.builder().id("hdfc-acc").build()
+        ));
+
+        String output = commands.parse(file, "missing-id");
+
+        assertThat(output).contains("Unknown instrument 'missing-id'").contains("instruments").contains("instrument-add");
+    }
 }

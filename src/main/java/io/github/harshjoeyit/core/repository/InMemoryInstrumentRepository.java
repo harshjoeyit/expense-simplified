@@ -1,6 +1,5 @@
 package io.github.harshjoeyit.core.repository;
 
-import io.github.harshjoeyit.config.InstrumentConfig;
 import io.github.harshjoeyit.core.model.Instrument;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -16,15 +15,7 @@ public class InMemoryInstrumentRepository implements InstrumentRepository {
 
     private final Map<String, Instrument> instruments = new ConcurrentHashMap<>();
 
-    public InMemoryInstrumentRepository(InstrumentConfig instrumentConfig) {
-        if (instrumentConfig.instruments() != null) {
-            instrumentConfig.instruments().forEach(instrument -> {
-                if (instrument.id() != null) {
-                    instruments.put(instrument.id(), instrument);
-                }
-            });
-            log.info("Loaded {} instruments, {}", instruments.size(), instruments.values());
-        }
+    public InMemoryInstrumentRepository() {
     }
 
     @Override
@@ -42,9 +33,23 @@ public class InMemoryInstrumentRepository implements InstrumentRepository {
     }
 
     @Override
+    public List<Instrument> findAll() {
+        return instruments.values().stream()
+                .sorted(Comparator.comparing(Instrument::id))
+                .toList();
+    }
+
+    @Override
     public void saveInstrument(Instrument instrument) {
         if (instrument != null && instrument.id() != null) {
             instruments.put(instrument.id(), instrument);
+        }
+    }
+
+    @Override
+    public void deleteById(String id) {
+        if (id != null) {
+            instruments.remove(id);
         }
     }
 }

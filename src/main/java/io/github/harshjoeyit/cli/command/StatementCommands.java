@@ -123,7 +123,12 @@ public class StatementCommands extends AbstractShellComponent {
         // Determine file statementType
         Optional<StatementType> statementType = instrumentService.getStatementType(instrumentId);
         if (statementType.isEmpty()) {
-            return String.format("Error: Unknown instrument '%s'. Please check your configured instruments", instrumentId);
+            if (instrumentService.getAllInstruments().isEmpty()) {
+                return "Error: No instruments configured yet. Run 'instrument-add' to add your bank account or credit card first.";
+            }
+            return String.format(
+                    "Error: Unknown instrument '%s'. Run 'instruments' to view configured IDs or 'instrument-add' to add one.",
+                    instrumentId);
         }
         log.info("Using statement type: {}", statementType);
 

@@ -273,4 +273,18 @@ class JdbcStatementRepositoryTest {
         assertThat(found.get().reviewStatus()).isEqualTo(StatementReviewStatus.COMPLETED);
         assertThat(found.get().enrichmentStatus()).isEqualTo(io.github.harshjoeyit.enrichment.model.EnrichmentStatus.COMPLETED);
     }
+
+    @Test
+    void countByInstrumentId_returnsMatchingStatementCount() {
+        repository.saveStatement(Statement.builder()
+                .id(1L).fileType(FileType.DELIMITED).filePath("/tmp/s1.csv").instrumentId("hdfc-acc").build());
+        repository.saveStatement(Statement.builder()
+                .id(2L).fileType(FileType.DELIMITED).filePath("/tmp/s2.csv").instrumentId("hdfc-acc").build());
+        repository.saveStatement(Statement.builder()
+                .id(3L).fileType(FileType.DELIMITED).filePath("/tmp/s3.csv").instrumentId("scapia-cc").build());
+
+        assertThat(repository.countByInstrumentId("hdfc-acc")).isEqualTo(2);
+        assertThat(repository.countByInstrumentId("scapia-cc")).isEqualTo(1);
+        assertThat(repository.countByInstrumentId("missing")).isEqualTo(0);
+    }
 }

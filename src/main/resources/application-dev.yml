@@ -1,7 +1,6 @@
 spring:
   config:
     import:
-      - optional:file:./instruments.yml
       - optional:file:./mapping-rules.yml
       - optional:file:./email-enrichment.yml
   datasource:

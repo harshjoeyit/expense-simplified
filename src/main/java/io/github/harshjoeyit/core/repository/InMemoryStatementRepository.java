@@ -89,4 +89,14 @@ public class InMemoryStatementRepository implements StatementRepository {
                 .updatedAt(LocalDateTime.now())
                 .build());
     }
+
+    @Override
+    public long countByInstrumentId(String instrumentId) {
+        if (instrumentId == null || instrumentId.isBlank()) {
+            return 0;
+        }
+        return statements.values().stream()
+                .filter(s -> instrumentId.equals(s.instrumentId()))
+                .count();
+    }
 }

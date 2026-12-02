@@ -1,9 +1,7 @@
 package io.github.harshjoeyit.core.repository;
 
 import io.github.harshjoeyit.cli.command.StatementType;
-import io.github.harshjoeyit.config.InstrumentConfig;
 import io.github.harshjoeyit.core.model.Instrument;
-import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.RowMapper;
@@ -20,7 +18,6 @@ import java.util.Optional;
 public class JdbcInstrumentRepository implements InstrumentRepository {
 
     private final JdbcClient jdbcClient;
-    private final InstrumentConfig instrumentConfig;
 
     private static final RowMapper<Instrument> ROW_MAPPER = (rs, rowNum) -> {
         String statementTypeStr = rs.getString("statement_type");
@@ -35,36 +32,8 @@ public class JdbcInstrumentRepository implements InstrumentRepository {
                 .build();
     };
 
-    public JdbcInstrumentRepository(JdbcClient jdbcClient, InstrumentConfig instrumentConfig) {
+    public JdbcInstrumentRepository(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
-        this.instrumentConfig = instrumentConfig;
-    }
-
-    @PostConstruct
-    public void init() {
-        if (instrumentConfig != null && instrumentConfig.instruments() != null) {
-            log.info("Syncing {} instruments from config into SQLite (inserting new only)", instrumentConfig.instruments().size());
-            String sql = """
-                    INSERT INTO instruments (id, description, masked_num, statement_type, user_id, created_at, updated_at)
-                    VALUES (:id, :description, :maskedNum, :statementType, :userId, :createdAt, :updatedAt)
-                    ON CONFLICT(id) DO NOTHING
-                    """;
-
-            String now = LocalDateTime.now().toString();
-            for (Instrument instrument : instrumentConfig.instruments()) {
-                if (instrument != null && instrument.id() != null) {
-                    jdbcClient.sql(sql)
-                            .param("id", instrument.id())
-                            .param("description", instrument.description())
-                            .param("maskedNum", instrument.maskedNum())
-                            .param("statementType", instrument.statementType() != null ? instrument.statementType().name() : null)
-                            .param("userId", instrument.userId())
-                            .param("createdAt", now)
-                            .param("updatedAt", now)
-                            .update();
-                }
-            }
-        }
     }
 
     @Override
@@ -87,6 +56,13 @@ public class JdbcInstrumentRepository implements InstrumentRepository {
                     .list();
         }
         return jdbcClient.sql("SELECT * FROM instruments")
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    @Override
+    public List<Instrument> findAll() {
+        return jdbcClient.sql("SELECT * FROM instruments ORDER BY id ASC")
                 .query(ROW_MAPPER)
                 .list();
     }
@@ -122,5 +98,16 @@ public class JdbcInstrumentRepository implements InstrumentRepository {
                 .update();
 
         log.debug("Instrument upserted in SQLite: {}", instrument.id());
+    }
+
+    @Override
+    public void deleteById(String id) {
+        if (id == null || id.isBlank()) {
+            return;
+        }
+        jdbcClient.sql("DELETE FROM instruments WHERE id = :id")
+                .param("id", id)
+                .update();
+        log.debug("Instrument deleted from SQLite: {}", id);
     }
 }

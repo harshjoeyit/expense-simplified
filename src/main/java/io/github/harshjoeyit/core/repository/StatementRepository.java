@@ -14,4 +14,5 @@ public interface StatementRepository {
     Statement saveStatement(Statement statement);
     void updateEnrichmentStatus(Long statementId, EnrichmentStatus status, String error);
     void updateReviewStatus(Long statementId, StatementReviewStatus reviewStatus);
+    long countByInstrumentId(String instrumentId);
 }

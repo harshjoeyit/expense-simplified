@@ -36,15 +36,12 @@ Create your local configuration files from the templates:
 # Mapping rules for auto-categorization
 cp src/main/resources/mapping-rules.example.yml src/main/resources/mapping-rules.yml
 
-# Instruments (bank accounts and credit cards)
-cp src/main/resources/instruments.example.yml src/main/resources/instruments.yml
-
 # Optional: Email enrichment (IMAP credentials)
 cp src/main/resources/email-enrichment.example.yml src/main/resources/email-enrichment.yml
 ```
 
 > [!NOTE]
-> Friends are stored in SQLite and managed directly in the CLI using `friend-add`, `friends`, `friend-update`, and `friend-delete`.
+> Friends and instruments (bank accounts and credit cards) are stored in SQLite and managed directly in the CLI (`friend-add`, `instrument-add`).
 > Personal configuration files, database files (`*.db`), log files, and exports stay untracked by git to keep financial data private.
 
 ### 2. Configure Logging (Optional)
@@ -110,6 +107,12 @@ The interactive shell provides the following command groups:
 - `split-create`: Creates a new expense split for a transaction.
 - `split-post`: Posts split transactions to the ledger.
 - `split-view`: Displays split details for a transaction.
+
+### Instrument Commands
+- `instruments`: Lists all configured instruments.
+- `instrument-add`: Adds a new bank account or credit card instrument.
+- `instrument-update`: Updates an instrument's description, masked number, or unused statement type.
+- `instrument-delete`: Removes an unused instrument.
 
 ### Friend Commands
 - `friends`: Lists all configured friends.
