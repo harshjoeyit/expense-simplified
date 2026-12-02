@@ -1,7 +1,6 @@
 package io.github.harshjoeyit.split.repository;
 
 import io.github.harshjoeyit.core.exception.DuplicateFriendException;
-import io.github.harshjoeyit.split.config.FriendConfig;
 import io.github.harshjoeyit.split.model.Friend;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,55 +117,5 @@ class JdbcFriendRepositoryTest {
         assertThat(friendRepository.existsByName("eve")).isTrue();
         assertThat(friendRepository.existsByName("EVE")).isTrue();
         assertThat(friendRepository.existsByName("Adam")).isFalse();
-    }
-
-    @Test
-    void init_seedsFromFriendConfig_withConflictIgnored() {
-        FriendConfig.FriendConfigEntry seed1 = new FriendConfig.FriendConfigEntry("Seed Friend 1", 9999L);
-        FriendConfig.FriendConfigEntry seed2 = new FriendConfig.FriendConfigEntry("Seed Friend 2", null);
-
-        FriendConfig customConfig = new FriendConfig(List.of(seed1, seed2));
-        JdbcFriendRepository customRepo = new JdbcFriendRepository(jdbcClient, customConfig);
-
-        customRepo.init();
-
-        Optional<Friend> found1 = customRepo.findByName("Seed Friend 1");
-        assertThat(found1).isPresent();
-        assertThat(found1.get().splitwiseId()).isEqualTo(9999L);
-
-        // Re-run init() to simulate app restart
-        customRepo.init();
-
-        List<Friend> all = customRepo.findAll();
-        assertThat(all).hasSize(2);
-    }
-
-    @Test
-    void init_restartsDoNotAdvanceSqliteSequence() {
-        FriendConfig.FriendConfigEntry seed1 = new FriendConfig.FriendConfigEntry("Seed Friend 1", 9999L);
-        FriendConfig.FriendConfigEntry seed2 = new FriendConfig.FriendConfigEntry("Seed Friend 2", null);
-
-        FriendConfig customConfig = new FriendConfig(List.of(seed1, seed2));
-        JdbcFriendRepository customRepo = new JdbcFriendRepository(jdbcClient, customConfig);
-
-        customRepo.init();
-
-        Integer seqAfterFirstInit = jdbcClient.sql("SELECT seq FROM sqlite_sequence WHERE name = 'friends'")
-                .query(Integer.class)
-                .single();
-
-        // Re-run init multiple times simulating app restarts
-        customRepo.init();
-        customRepo.init();
-
-        Integer seqAfterSubsequentInits = jdbcClient.sql("SELECT seq FROM sqlite_sequence WHERE name = 'friends'")
-                .query(Integer.class)
-                .single();
-
-        assertThat(seqAfterSubsequentInits).isEqualTo(seqAfterFirstInit);
-
-        // Verify next saved friend has contiguous id
-        Friend nextFriend = customRepo.save(Friend.of("Next Friend"));
-        assertThat(nextFriend.id()).isEqualTo(seqAfterFirstInit + 1);
     }
 }

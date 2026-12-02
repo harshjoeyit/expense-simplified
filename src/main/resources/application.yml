@@ -10,7 +10,6 @@ spring:
     import:
       - optional:classpath:export-profile.yml
       - optional:file:${user.home}/.expense-simplified/instruments.yml
-      - optional:file:${user.home}/.expense-simplified/friends.yml
       - optional:file:${user.home}/.expense-simplified/mapping-rules.yml
       - optional:file:${user.home}/.expense-simplified/email-enrichment.yml
 

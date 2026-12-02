@@ -1,7 +1,6 @@
 package io.github.harshjoeyit.split.repository;
 
 import io.github.harshjoeyit.core.exception.DuplicateFriendException;
-import io.github.harshjoeyit.split.config.FriendConfig;
 import io.github.harshjoeyit.split.model.Friend;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -19,15 +18,7 @@ public class InMemoryFriendRepository implements FriendRepository {
     private final Map<Integer, Friend> friendsById = new ConcurrentHashMap<>();
     private final AtomicInteger idGenerator = new AtomicInteger(1);
 
-    public InMemoryFriendRepository(FriendConfig friendConfig) {
-        if (friendConfig != null) {
-            for (Friend friend : friendConfig.toFriends()) {
-                if (friend != null && friend.name() != null) {
-                    int id = friend.id() != null ? friend.id() : idGenerator.getAndIncrement();
-                    friendsById.put(id, new Friend(id, friend.name(), friend.splitwiseId()));
-                }
-            }
-        }
+    public InMemoryFriendRepository() {
     }
 
     @Override

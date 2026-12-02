@@ -39,14 +39,12 @@ cp src/main/resources/mapping-rules.example.yml src/main/resources/mapping-rules
 # Instruments (bank accounts and credit cards)
 cp src/main/resources/instruments.example.yml src/main/resources/instruments.yml
 
-# Friends for expense splitting
-cp src/main/resources/friends.example.yml src/main/resources/friends.yml
-
 # Optional: Email enrichment (IMAP credentials)
 cp src/main/resources/email-enrichment.example.yml src/main/resources/email-enrichment.yml
 ```
 
 > [!NOTE]
+> Friends are stored in SQLite and managed directly in the CLI using `friend-add`, `friends`, `friend-update`, and `friend-delete`.
 > Personal configuration files, database files (`*.db`), log files, and exports stay untracked by git to keep financial data private.
 
 ### 2. Configure Logging (Optional)

@@ -1,9 +1,0 @@
-friends:
-  - name: "Alice Smith"
-#    splitwise-id: 12345           # Optional for V1
-  - name: "Bob Jones"
-
-# for V2 (splitwise API integration)
-user:
-  name: "Harshit"
-  splitwise_id: 12345

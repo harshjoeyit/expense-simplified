@@ -1,9 +1,7 @@
 package io.github.harshjoeyit.split.repository;
 
 import io.github.harshjoeyit.core.exception.DuplicateFriendException;
-import io.github.harshjoeyit.split.config.FriendConfig;
 import io.github.harshjoeyit.split.model.Friend;
-import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.RowMapper;
@@ -20,7 +18,6 @@ import java.util.Optional;
 public class JdbcFriendRepository implements FriendRepository {
 
     private final JdbcClient jdbcClient;
-    private final FriendConfig friendConfig;
 
     private static final RowMapper<Friend> ROW_MAPPER = (rs, rowNum) -> {
         long swIdVal = rs.getLong("splitwise_id");
@@ -32,41 +29,8 @@ public class JdbcFriendRepository implements FriendRepository {
         );
     };
 
-    public JdbcFriendRepository(JdbcClient jdbcClient, FriendConfig friendConfig) {
+    public JdbcFriendRepository(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
-        this.friendConfig = friendConfig;
-    }
-
-    @PostConstruct
-    public void init() {
-        if (friendConfig == null || friendConfig.toFriends().isEmpty()) {
-            return;
-        }
-
-        log.info("Checking friends seed config: {} friends found", friendConfig.toFriends().size());
-        String sql = """
-                INSERT INTO friends (name, splitwise_id, created_at, updated_at)
-                VALUES (:name, :splitwiseId, :createdAt, :updatedAt)
-                ON CONFLICT(name) DO NOTHING
-                """;
-
-        String now = LocalDateTime.now().toString();
-        for (Friend friend : friendConfig.toFriends()) {
-            if (friend == null || friend.name() == null || friend.name().isBlank()) {
-                log.warn("Invalid friend: {}. Skipping to load in database", friend);
-                continue;
-            }
-            if (existsByName(friend.name())) {
-                log.debug("Friend {} already exists in database, skipping seed insert", friend.name());
-                continue;
-            }
-            jdbcClient.sql(sql)
-                    .param("name", friend.name().trim())
-                    .param("splitwiseId", friend.splitwiseId())
-                    .param("createdAt", now)
-                    .param("updatedAt", now)
-                    .update();
-        }
     }
 
     @Override
