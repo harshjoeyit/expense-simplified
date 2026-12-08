@@ -10,6 +10,7 @@ import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.model.StatementReviewStatus;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
+import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
 import io.github.harshjoeyit.core.parse.model.TxnDirection;
 import io.github.harshjoeyit.core.parse.model.TxnMode;
 import io.github.harshjoeyit.core.parse.model.TxnType;
@@ -1349,5 +1350,116 @@ class StatementCommandsTest {
         String output = commands.parse(file, "missing-id");
 
         assertThat(output).contains("Unknown instrument 'missing-id'").contains("instruments").contains("instrument-add");
+    }
+
+    @Test
+    @DisplayName("importStatement detects PDF magic bytes and routes to FileType.PDF")
+    void parse_whenPdfFile_routesWithFileTypePdf(@TempDir Path tempDir) throws Exception {
+        File pdfFile = tempDir.resolve("icici.pdf").toFile();
+        Files.write(pdfFile.toPath(), "%PDF-1.4\n...".getBytes());
+        when(instrumentService.getStatementType("icici-cc")).thenReturn(Optional.of(StatementType.ICICI_CC));
+
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .datetime(LocalDateTime.of(2024, 4, 1, 0, 0))
+                .amount(300.0)
+                .direction(TxnDirection.DEBIT)
+                .type(TxnType.PURCHASE)
+                .mode(TxnMode.CREDIT_CARD)
+                .counterparty("ZOMATO")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+        Statement saved = Statement.builder().id(10L).fileType(FileType.PDF).instrumentId("icici-cc").build();
+        DeduplicationResult dedup = new DeduplicationResult(List.of(txn), List.of(), List.of(), null);
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", null))
+                .thenReturn(new StatementImportResult(saved, dedup));
+
+        String output = commands.parse(pdfFile, "icici-cc");
+
+        verify(statementService).importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", null);
+        verify(enrichmentService).enrichStatementAsync(10L);
+        assertThat(output).contains("Parsed 1 transactions from icici.pdf (ICICI_CC).");
+    }
+
+    @Test
+    @DisplayName("importStatement prompts and retries when PDF requires password and wrong password is entered first")
+    void parse_whenPdfLocked_promptsAndRetriesUntilSuccess(@TempDir Path tempDir) throws Exception {
+        File pdfFile = tempDir.resolve("locked.pdf").toFile();
+        Files.write(pdfFile.toPath(), "%PDF-1.4\n...".getBytes());
+        when(instrumentService.getStatementType("icici-cc")).thenReturn(Optional.of(StatementType.ICICI_CC));
+
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", null))
+                .thenThrow(new PdfPasswordException("locked", false));
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", "wrong"))
+                .thenThrow(new PdfPasswordException("wrong", true));
+
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .datetime(LocalDateTime.of(2024, 4, 1, 0, 0))
+                .amount(500.0)
+                .direction(TxnDirection.DEBIT)
+                .type(TxnType.PURCHASE)
+                .mode(TxnMode.CREDIT_CARD)
+                .counterparty("SWIGGY")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+        Statement saved = Statement.builder().id(11L).fileType(FileType.PDF).instrumentId("icici-cc").build();
+        DeduplicationResult dedup = new DeduplicationResult(List.of(txn), List.of(), List.of(), null);
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", "secret"))
+                .thenReturn(new StatementImportResult(saved, dedup));
+
+        when(promptHelper.promptPassword(eq("PDF is password-protected. Enter PDF password (leave blank to cancel):"), any(), any(), any()))
+                .thenReturn(Optional.of("wrong"));
+        when(promptHelper.promptPassword(eq("Incorrect password. Enter PDF password (leave blank to cancel):"), any(), any(), any()))
+                .thenReturn(Optional.of("secret"));
+
+        String output = commands.parse(pdfFile, "icici-cc");
+
+        verify(statementService).importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", "secret");
+        assertThat(output).contains("Parsed 1 transactions from locked.pdf (ICICI_CC).");
+    }
+
+    @Test
+    @DisplayName("importStatement cancels cleanly when user leaves PDF password prompt blank")
+    void parse_whenPdfLockedAndPromptCancelled_returnsCancelledMessage(@TempDir Path tempDir) throws Exception {
+        File pdfFile = tempDir.resolve("locked-cancel.pdf").toFile();
+        Files.write(pdfFile.toPath(), "%PDF-1.4\n...".getBytes());
+        when(instrumentService.getStatementType("icici-cc")).thenReturn(Optional.of(StatementType.ICICI_CC));
+
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", null))
+                .thenThrow(new PdfPasswordException("locked", false));
+        when(promptHelper.promptPassword(any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        String output = commands.parse(pdfFile, "icici-cc");
+
+        assertThat(output).contains("Import cancelled").contains("locked-cancel.pdf");
+    }
+
+    @Test
+    @DisplayName("importStatement stops after 3 failed PDF password attempts")
+    void parse_whenPdfPasswordFailsThreeTimes_stopsAndReturnsError(@TempDir Path tempDir) throws Exception {
+        File pdfFile = tempDir.resolve("locked-max.pdf").toFile();
+        Files.write(pdfFile.toPath(), "%PDF-1.4\n...".getBytes());
+        when(instrumentService.getStatementType("icici-cc")).thenReturn(Optional.of(StatementType.ICICI_CC));
+
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.ICICI_CC, "icici-cc", null))
+                .thenThrow(new PdfPasswordException("locked", false));
+        when(statementService.importStatement(eq(pdfFile), eq(FileType.PDF), eq(StatementType.ICICI_CC), eq("icici-cc"), eq("bad1")))
+                .thenThrow(new PdfPasswordException("wrong", true));
+        when(statementService.importStatement(eq(pdfFile), eq(FileType.PDF), eq(StatementType.ICICI_CC), eq("icici-cc"), eq("bad2")))
+                .thenThrow(new PdfPasswordException("wrong", true));
+        when(statementService.importStatement(eq(pdfFile), eq(FileType.PDF), eq(StatementType.ICICI_CC), eq("icici-cc"), eq("bad3")))
+                .thenThrow(new PdfPasswordException("wrong", true));
+
+        when(promptHelper.promptPassword(eq("PDF is password-protected. Enter PDF password (leave blank to cancel):"), any(), any(), any()))
+                .thenReturn(Optional.of("bad1"));
+        when(promptHelper.promptPassword(eq("Incorrect password. Enter PDF password (leave blank to cancel):"), any(), any(), any()))
+                .thenReturn(Optional.of("bad2"), Optional.of("bad3"));
+
+        String output = commands.parse(pdfFile, "icici-cc");
+
+        verify(promptHelper, org.mockito.Mockito.times(3)).promptPassword(any(), any(), any(), any());
+        assertThat(output)
+                .contains("Import failed:")
+                .contains("Incorrect PDF password after 3 attempts")
+                .contains("locked-max.pdf");
     }
 }

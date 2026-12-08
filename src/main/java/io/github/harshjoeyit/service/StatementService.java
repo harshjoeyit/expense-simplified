@@ -8,8 +8,10 @@ import io.github.harshjoeyit.core.model.FileType;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.parse.Parser;
+import io.github.harshjoeyit.core.parse.PdfParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcCreditCardStatementParser;
+import io.github.harshjoeyit.core.parse.icici.pdf.IciciCreditCardStatementParser;
 import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStatementParser;
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
@@ -31,6 +33,7 @@ public class StatementService {
     private final HdfcAccountStatementParser hdfcAccountParser;
     private final HdfcCreditCardStatementParser hdfcCreditCardParser;
     private final ScapiaCreditCardStatementParser scapiaCreditCardParser;
+    private final IciciCreditCardStatementParser iciciCreditCardParser;
     private final StatementRepository statementRepository;
     private final TransactionRepository transactionRepository;
     private final TransactionDeduplicationEngine deduplicationEngine;
@@ -40,6 +43,7 @@ public class StatementService {
             HdfcAccountStatementParser hdfcAccountParser,
             HdfcCreditCardStatementParser hdfcCreditCardParser,
             ScapiaCreditCardStatementParser scapiaCreditCardParser,
+            IciciCreditCardStatementParser iciciCreditCardParser,
             TransactionMapper mapper,
             StatementRepository statementRepository,
             TransactionRepository transactionRepository,
@@ -47,6 +51,7 @@ public class StatementService {
         this.hdfcAccountParser = hdfcAccountParser;
         this.hdfcCreditCardParser = hdfcCreditCardParser;
         this.scapiaCreditCardParser = scapiaCreditCardParser;
+        this.iciciCreditCardParser = iciciCreditCardParser;
         this.mapper = mapper;
         this.statementRepository = statementRepository;
         this.transactionRepository = transactionRepository;
@@ -56,9 +61,15 @@ public class StatementService {
     public StatementImportResult importStatement(
             File file, FileType fileType, StatementType type, String instrumentId
     ) throws IOException {
+        return importStatement(file, fileType, type, instrumentId, null);
+    }
+
+    public StatementImportResult importStatement(
+            File file, FileType fileType, StatementType type, String instrumentId, String password
+    ) throws IOException {
 
         // Parse
-        List<NormalizedTransaction> incomingTxns = parseStatement(file, fileType, type);
+        List<NormalizedTransaction> incomingTxns = parseStatement(file, fileType, type, password);
 
         // Check for duplicates
         DeduplicationResult dedupResult = deduplicationEngine.deduplicate(instrumentId, incomingTxns);
@@ -89,22 +100,42 @@ public class StatementService {
     }
 
     private List<NormalizedTransaction> parseStatement(
-            File file, FileType fileType, StatementType type
-    ) throws IOException  {
+            File file, FileType fileType, StatementType type, String password
+    ) throws IOException {
+        if (fileType == null) {
+            throw new IllegalArgumentException("File type is required");
+        }
 
-        Parser parser = switch (type) {
+        return switch (fileType) {
+            case DELIMITED -> {
+                Parser parser = resolveDelimitedParser(type);
+                try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+                    yield parser.parseDelimited(reader);
+                }
+            }
+            case PDF -> {
+                PdfParser pdfParser = resolvePdfParser(type);
+                yield pdfParser.parsePdf(file, password);
+            }
+        };
+    }
+
+    private Parser resolveDelimitedParser(StatementType type) {
+        return switch (type) {
             case HDFC_ACC -> hdfcAccountParser;
             case HDFC_CC -> hdfcCreditCardParser;
             case SCAPIA_CC -> scapiaCreditCardParser;
+            case ICICI_CC -> throw new UnsupportedOperationException(
+                    "Delimited/CSV format is not supported for " + type);
         };
+    }
 
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            if (fileType == FileType.DELIMITED) {
-                return parser.parseDelimited(reader);
-            } else {
-                throw new UnsupportedOperationException("Not implemented fileType: " + fileType);
-            }
-        }
+    private PdfParser resolvePdfParser(StatementType type) {
+        return switch (type) {
+            case ICICI_CC -> iciciCreditCardParser;
+            case HDFC_ACC, HDFC_CC, SCAPIA_CC -> throw new UnsupportedOperationException(
+                    "PDF format is not supported for " + type);
+        };
     }
 
     private Statement createStatement(FileType fileType, File file, String instrumentId) {

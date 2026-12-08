@@ -8,6 +8,7 @@ import io.github.harshjoeyit.core.exception.InvalidStatementId;
 import io.github.harshjoeyit.core.exception.InvalidTransactionId;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
 import io.github.harshjoeyit.core.model.*;
+import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
 import io.github.harshjoeyit.core.parse.model.TxnDirection;
 import io.github.harshjoeyit.core.parse.model.TxnType;
 import io.github.harshjoeyit.enrichment.model.EnrichmentStatus;
@@ -56,6 +57,7 @@ import java.util.*;
 public class StatementCommands extends AbstractShellComponent {
 
     private static final char[] SPINNER_CHARS = new char[]{'⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'};
+    private static final int MAX_PDF_PASSWORD_ATTEMPTS = 3;
 
     private final StatementService statementService;
     private final InstrumentService instrumentService;
@@ -116,9 +118,7 @@ public class StatementCommands extends AbstractShellComponent {
         }
 
         // Determine file type
-        if (isPdf(file)) {
-            return "Invalid file format. PDF is not supported yet";
-        }
+        FileType fileType = isPdf(file) ? FileType.PDF : FileType.DELIMITED;
 
         // Determine file statementType
         Optional<StatementType> statementType = instrumentService.getStatementType(instrumentId);
@@ -130,11 +130,14 @@ public class StatementCommands extends AbstractShellComponent {
                     "Error: Unknown instrument '%s'. Run 'instruments' to view configured IDs or 'instrument-add' to add one.",
                     instrumentId);
         }
-        log.info("Using statement type: {}", statementType);
+        log.info("Using statement type: {}, fileType: {}", statementType, fileType);
 
         try {
-            StatementImportResult statementImportResult = statementService.importStatement(
-                    file, FileType.DELIMITED, statementType.get(), instrumentId);
+            StatementImportResult statementImportResult = importWithPasswordPrompt(
+                    file, fileType, statementType.get(), instrumentId);
+            if (statementImportResult == null) {
+                return "Import cancelled. Password is required to unlock " + file.getName();
+            }
 
             DeduplicationResult dedupResult = statementImportResult.dedupResult();
 
@@ -189,6 +192,9 @@ public class StatementCommands extends AbstractShellComponent {
             }
 
             return sb.toString();
+        } catch (PdfPasswordException e) {
+            log.warn("PDF password attempts exhausted for {}: {}", file.getName(), e.getMessage());
+            return "Import failed: " + e.getMessage();
         } catch (Exception e) {
             log.error("Error importing statement", e);
             return "Error importing statement: " + e.getMessage();
@@ -536,6 +542,45 @@ public class StatementCommands extends AbstractShellComponent {
 
     private Optional<String> promptString(String title, String defaultValue) {
         return promptHelper.promptString(title, defaultValue, safeGetTerminal(), safeGetResourceLoader(), safeGetTemplateExecutor());
+    }
+
+    private Optional<String> promptPassword(String title) {
+        return promptHelper.promptPassword(title, safeGetTerminal(), safeGetResourceLoader(), safeGetTemplateExecutor());
+    }
+
+    private StatementImportResult importWithPasswordPrompt(
+            File file,
+            FileType fileType,
+            StatementType statementType,
+            String instrumentId) throws IOException {
+        if (fileType != FileType.PDF) {
+            return statementService.importStatement(file, fileType, statementType, instrumentId);
+        }
+
+        String password = null;
+        int attempts = 0;
+        while (true) {
+            try {
+                return statementService.importStatement(file, FileType.PDF, statementType, instrumentId, password);
+            } catch (PdfPasswordException e) {
+                if (attempts >= MAX_PDF_PASSWORD_ATTEMPTS) {
+                    throw new PdfPasswordException(
+                            "Incorrect PDF password after " + MAX_PDF_PASSWORD_ATTEMPTS + " attempts for " + file.getName(),
+                            true,
+                            e
+                    );
+                }
+                String promptTitle = e.isIncorrectPassword()
+                        ? "Incorrect password. Enter PDF password (leave blank to cancel):"
+                        : "PDF is password-protected. Enter PDF password (leave blank to cancel):";
+                Optional<String> entered = promptPassword(promptTitle);
+                if (entered.isEmpty()) {
+                    return null;
+                }
+                password = entered.get();
+                attempts++;
+            }
+        }
     }
 
     private ResourceLoader safeGetResourceLoader() {

@@ -8,8 +8,10 @@ import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.model.StatementReviewStatus;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
+import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcCreditCardStatementParser;
+import io.github.harshjoeyit.core.parse.icici.pdf.IciciCreditCardStatementParser;
 import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStatementParser;
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
@@ -25,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -37,6 +40,8 @@ class StatementServiceTest {
     private HdfcCreditCardStatementParser hdfcCreditCardParser;
     @Mock
     private ScapiaCreditCardStatementParser scapiaCreditCardParser;
+    @Mock
+    private IciciCreditCardStatementParser iciciCreditCardParser;
     @Mock
     private TransactionMapper mapper;
     @Mock
@@ -54,6 +59,7 @@ class StatementServiceTest {
                 hdfcAccountParser,
                 hdfcCreditCardParser,
                 scapiaCreditCardParser,
+                iciciCreditCardParser,
                 mapper,
                 statementRepository,
                 transactionRepository,
@@ -188,5 +194,69 @@ class StatementServiceTest {
 
         verify(statementRepository).saveStatement(any());
         verify(transactionRepository).saveTransactions(List.of(parsed));
+    }
+
+    @Test
+    void importStatement_pdfForIciciCc_parsesWithPasswordAndSavesStatement(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File pdfFile = java.nio.file.Files.createFile(tempDir.resolve("icici.pdf")).toFile();
+        NormalizedTransaction parsed = NormalizedTransaction.builder().datetime(LocalDateTime.now()).amount(300.0).build();
+        when(iciciCreditCardParser.parsePdf(pdfFile, "secret")).thenReturn(List.of(parsed));
+
+        DeduplicationResult newTxnResult = new DeduplicationResult(
+                List.of(parsed),
+                List.of(),
+                List.of(),
+                null
+        );
+        when(deduplicationEngine.deduplicate("ICICI_RUBYX", List.of(parsed))).thenReturn(newTxnResult);
+        when(mapper.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(statementRepository.saveStatement(any())).thenAnswer(invocation -> {
+            Statement s = invocation.getArgument(0);
+            return s.toBuilder().id(2L).build();
+        });
+
+        StatementImportResult result = statementService.importStatement(
+                pdfFile, FileType.PDF, io.github.harshjoeyit.cli.command.StatementType.ICICI_CC, "ICICI_RUBYX", "secret");
+
+        assertThat(result.statement()).isNotNull();
+        assertThat(result.statement().fileType()).isEqualTo(FileType.PDF);
+        assertThat(result.statement().instrumentId()).isEqualTo("ICICI_RUBYX");
+        verify(iciciCreditCardParser).parsePdf(pdfFile, "secret");
+        verify(statementRepository).saveStatement(any());
+        verify(transactionRepository).saveTransactions(List.of(parsed));
+    }
+
+    @Test
+    void importStatement_pdfForUnsupportedStatementType_throwsUnsupportedOperationException(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File pdfFile = java.nio.file.Files.createFile(tempDir.resolve("hdfc.pdf")).toFile();
+
+        assertThatThrownBy(() -> statementService.importStatement(
+                pdfFile, FileType.PDF, io.github.harshjoeyit.cli.command.StatementType.HDFC_ACC, "HDFC_SAVINGS", null))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("PDF format is not supported");
+    }
+
+    @Test
+    void importStatement_delimitedForIciciCc_throwsUnsupportedOperationException(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File csvFile = java.nio.file.Files.createFile(tempDir.resolve("icici.csv")).toFile();
+
+        assertThatThrownBy(() -> statementService.importStatement(
+                csvFile, FileType.DELIMITED, io.github.harshjoeyit.cli.command.StatementType.ICICI_CC, "ICICI_RUBYX"))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("Delimited/CSV format is not supported");
+    }
+
+    @Test
+    void importStatement_whenPdfPasswordExceptionThrown_propagatesWithoutSaving(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File pdfFile = java.nio.file.Files.createFile(tempDir.resolve("locked.pdf")).toFile();
+        when(iciciCreditCardParser.parsePdf(pdfFile, null))
+                .thenThrow(new PdfPasswordException("PDF file is password-protected", false));
+
+        assertThatThrownBy(() -> statementService.importStatement(
+                pdfFile, FileType.PDF, io.github.harshjoeyit.cli.command.StatementType.ICICI_CC, "ICICI_RUBYX", null))
+                .isInstanceOf(PdfPasswordException.class);
+
+        verifyNoInteractions(statementRepository);
+        verifyNoInteractions(transactionRepository);
     }
 }

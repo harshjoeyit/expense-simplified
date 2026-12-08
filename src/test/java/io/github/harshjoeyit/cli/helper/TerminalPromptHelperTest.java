@@ -39,4 +39,10 @@ class TerminalPromptHelperTest {
         Optional<String> result = helper.promptString("Input:", null, null, null, null);
         assertThat(result).isEmpty();
     }
+
+    @Test
+    void promptPassword_whenTerminalIsNull_returnsEmpty() {
+        Optional<String> result = helper.promptPassword("Password:", null, null, null);
+        assertThat(result).isEmpty();
+    }
 }

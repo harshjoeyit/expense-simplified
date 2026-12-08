@@ -80,7 +80,37 @@ public class TerminalPromptHelper {
             return Optional.ofNullable(defaultValue);
         }
 
+        return runStringInput(title, defaultValue, null, terminal, resourceLoader, templateExecutor);
+    }
+
+    /**
+     * Prompts the user for a password with masked input, returning empty if cancelled or non-interactive.
+     */
+    public Optional<String> promptPassword(
+            String title,
+            Terminal terminal,
+            ResourceLoader resourceLoader,
+            TemplateExecutor templateExecutor) {
+
+        if (terminal == null) {
+            return Optional.empty();
+        }
+
+        return runStringInput(title, null, '*', terminal, resourceLoader, templateExecutor);
+    }
+
+    private Optional<String> runStringInput(
+            String title,
+            String defaultValue,
+            Character maskCharacter,
+            Terminal terminal,
+            ResourceLoader resourceLoader,
+            TemplateExecutor templateExecutor) {
+
         StringInput component = new StringInput(terminal, title, defaultValue);
+        if (maskCharacter != null) {
+            component.setMaskCharacter(maskCharacter);
+        }
         if (resourceLoader != null) {
             component.setResourceLoader(resourceLoader);
         }

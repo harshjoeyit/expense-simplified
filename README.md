@@ -5,7 +5,7 @@ It imports bank and credit card statements, removes duplicate entries, categoriz
 
 ## Features
 
-- **Statement Ingestion**: Imports bank and credit card statements (HDFC bank accounts, HDFC credit cards, Scapia credit cards).
+- **Statement Ingestion**: Imports bank and credit card statements (HDFC bank accounts, HDFC credit cards, Scapia credit cards, and ICICI credit card PDFs).
 - **Deduplication**: Identifies and removes duplicate transactions across overlapping statements.
 - **Transaction Review**: Provides an interactive terminal interface (`expsim:>`) to categorize transactions, assign types, and add remarks.
 - **Rule-Based Mapping**: Auto-categorizes transactions using configurable rules in `mapping-rules.yml`.
@@ -22,7 +22,7 @@ It imports bank and credit card statements, removes duplicate entries, categoriz
 
 - **Framework**: Spring Boot 3.3.4, Spring Shell 3.3.4
 - **Database**: SQLite with Flyway migrations (`V1`–`V9`)
-- **Libraries**: Lombok, Apache Commons CSV, Jsoup, Spring Boot Starter Mail
+- **Libraries**: Lombok, Apache Commons CSV, Apache PDFBox, Jsoup, Spring Boot Starter Mail
 
 ## Setup
 
