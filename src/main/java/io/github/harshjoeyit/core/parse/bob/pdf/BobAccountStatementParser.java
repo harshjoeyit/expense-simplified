@@ -95,7 +95,10 @@ public class BobAccountStatementParser implements PdfParser {
             }
 
             PdfUtil.PdfTextSpan firstSpan = line.spans().get(0);
-            boolean hasDate = DATE_PATTERN.matcher(firstSpan.text().trim()).matches();
+            // Only treat dd-MM-yyyy as a row date when it sits in the DATE column (not wrapped narration text
+            // like "Int.Pd:01-08-2026 to\n31-10-2026" where "31-10-2026" is left-aligned inside NARRATION)
+            boolean inDateColumn = columns != null && firstSpan.startX() <= columns.dateZoneEndX();
+            boolean hasDate = inDateColumn && DATE_PATTERN.matcher(firstSpan.text().trim()).matches();
             boolean opening = hasDate && isOpeningBalanceRow(line);
             boolean closing = hasDate && isClosingBalanceRow(line);
             tableEntries.add(new TableEntry(line, columns, hasDate, opening, closing));
@@ -256,7 +259,7 @@ public class BobAccountStatementParser implements PdfParser {
         }
 
         if (dateSpan != null && narrationSpan != null && withdrawalSpan != null && depositSpan != null && balanceSpan != null) {
-            return Optional.of(new TableColumns(narrationSpan, chqSpan, withdrawalSpan, depositSpan, balanceSpan));
+            return Optional.of(new TableColumns(dateSpan, narrationSpan, chqSpan, withdrawalSpan, depositSpan, balanceSpan));
         }
         return Optional.empty();
     }
@@ -526,12 +529,19 @@ public class BobAccountStatementParser implements PdfParser {
     }
 
     private record TableColumns(
+            PdfUtil.PdfTextSpan dateSpan,
             PdfUtil.PdfTextSpan narrationSpan,
             PdfUtil.PdfTextSpan chqSpan,
             PdfUtil.PdfTextSpan withdrawalSpan,
             PdfUtil.PdfTextSpan depositSpan,
             PdfUtil.PdfTextSpan balanceSpan
     ) {
+        float dateZoneEndX() {
+            // Anchor to DATE header's right edge (+15pt tolerance) rather than midpoint to NARRATION header,
+            // because NARRATION header is centered (~x=185) while NARRATION cell text starts much further left (~x=95)
+            return dateSpan.endX() + 15.0f;
+        }
+
         float chqZoneStartX() {
             return chqSpan != null ? (narrationSpan.endX() + chqSpan.startX()) / 2.0f : amountZoneStartX();
         }

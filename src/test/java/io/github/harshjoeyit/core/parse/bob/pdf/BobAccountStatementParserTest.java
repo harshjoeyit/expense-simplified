@@ -228,6 +228,53 @@ class BobAccountStatementParserTest {
         assertThat(txns.get(1).getDirection()).isEqualTo(TxnDirection.DEBIT);
     }
 
+    /**
+     * Regression test for quarterly interest rows (e.g. "77660100002487:Int.Pd:01-08-2026 to\n31-10-2026"):
+     * even when a wrapped narration line starts with dd-MM-yyyy and the NARRATION header is centered,
+     * "31-10-2026" must stay in NARRATION instead of starting a new transaction row.
+     */
+    @Test
+    void parsePdf_ignoresDateLikeTextInsideNarrationColumn() throws Exception {
+        File pdf = tempDir.resolve("bob-date-in-narration.pdf").toFile();
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+                writeAt(stream, font, 45, 710, "DATE");
+                // Center NARRATION header as in real BoB PDFs while keeping row text left-aligned at x=95
+                writeAt(stream, font, 185, 710, "NARRATION");
+                writeAt(stream, font, 330, 710, "WITHDRAWAL (DR)");
+                writeAt(stream, font, 435, 710, "DEPOSIT (CR)");
+                writeAt(stream, font, 520, 710, "BALANCE");
+
+                writeAt(stream, font, 40, 690, "01-11-2026");
+                writeAt(stream, font, 95, 690, "Opening Balance");
+                writeAt(stream, font, 520, 690, "6637.34 Cr");
+
+                // Wrapped narration whose second line starts with a dd-MM-yyyy date in the NARRATION column
+                writeAt(stream, font, 95, 672, "77660100002487:Int.Pd:01-08-2026 to");
+                writeAt(stream, font, 40, 667, "04-11-2026");
+                writeAt(stream, font, 470, 667, "95.00");
+                writeAt(stream, font, 520, 667, "6732.34 Cr");
+                writeAt(stream, font, 95, 662, "31-10-2026");
+
+                writeAt(stream, font, 40, 640, "30-11-2026");
+                writeAt(stream, font, 95, 640, "Closing Balance");
+                writeAt(stream, font, 520, 640, "6732.34 Cr");
+            }
+            doc.save(pdf);
+        }
+
+        List<NormalizedTransaction> txns = parser.parsePdf(pdf, null);
+
+        assertThat(txns).hasSize(1);
+        assertThat(txns.get(0).getDatetime()).isEqualTo(LocalDateTime.of(2026, 11, 4, 0, 0));
+        assertThat(txns.get(0).getAmount()).isEqualTo(95.00);
+        assertThat(txns.get(0).getDirection()).isEqualTo(TxnDirection.CREDIT);
+        assertThat(txns.get(0).getCounterparty()).isEqualTo("77660100002487:Int.Pd:01-08-2026 to 31-10-2026");
+    }
+
     private File createSyntheticBobPdf(String filename, String password) throws IOException {
         File file = tempDir.resolve(filename).toFile();
         try (PDDocument doc = new PDDocument()) {
