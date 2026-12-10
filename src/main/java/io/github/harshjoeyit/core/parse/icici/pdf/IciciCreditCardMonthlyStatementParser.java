@@ -4,7 +4,7 @@ import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.parse.PdfParser;
 import io.github.harshjoeyit.core.parse.exception.MalformedPdfException;
 import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.core.parse.util.ParseUtil;
 import io.github.harshjoeyit.core.parse.util.PdfUtil;
 import lombok.extern.slf4j.Slf4j;

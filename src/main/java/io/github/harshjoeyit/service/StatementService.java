@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.service;
 
-import io.github.harshjoeyit.cli.command.StatementType;
+import io.github.harshjoeyit.core.model.StatementType;
 import io.github.harshjoeyit.core.dedup.DeduplicationResult;
 import io.github.harshjoeyit.core.dedup.TransactionDeduplicationEngine;
 import io.github.harshjoeyit.core.mapping.TransactionMapper;
@@ -16,7 +16,7 @@ import io.github.harshjoeyit.core.parse.icici.pdf.IciciCreditCardStatementParser
 import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStatementParser;
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
-import io.github.harshjoeyit.model.StatementImportResult;
+import io.github.harshjoeyit.core.model.StatementImportResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

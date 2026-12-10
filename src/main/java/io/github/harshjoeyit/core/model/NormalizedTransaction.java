@@ -1,9 +1,9 @@
 package io.github.harshjoeyit.core.model;
 
-import io.github.harshjoeyit.core.parse.model.CounterpartyType;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
-import io.github.harshjoeyit.core.parse.model.TxnMode;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.CounterpartyType;
+import io.github.harshjoeyit.core.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnMode;
+import io.github.harshjoeyit.core.model.TxnType;
 import lombok.*;
 
 import java.time.LocalDateTime;

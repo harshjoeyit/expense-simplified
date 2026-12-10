@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.core.model;
 
-import io.github.harshjoeyit.cli.command.StatementType;
+import io.github.harshjoeyit.core.model.StatementType;
 import lombok.Builder;
 
 /**

@@ -3,9 +3,9 @@ package io.github.harshjoeyit.service;
 import io.github.harshjoeyit.core.exception.DuplicateMappingRuleException;
 import io.github.harshjoeyit.core.mapping.model.MappingRuleEntry;
 import io.github.harshjoeyit.core.mapping.repository.InMemoryMappingRuleRepository;
-import io.github.harshjoeyit.core.model.SaveRule.SaveRuleByType;
+import io.github.harshjoeyit.core.mapping.model.SaveRule.SaveRuleByType;
 import io.github.harshjoeyit.core.model.TxnCategory;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.TxnType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

@@ -1,7 +1,7 @@
 package io.github.harshjoeyit.cli.helper;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.split.InvalidSplitException;
 import io.github.harshjoeyit.split.model.*;
 import io.github.harshjoeyit.split.service.FriendService;

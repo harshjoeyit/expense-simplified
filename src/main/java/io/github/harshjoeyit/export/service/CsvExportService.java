@@ -3,7 +3,7 @@ package io.github.harshjoeyit.export.service;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
 import io.github.harshjoeyit.export.config.ExportConfig;

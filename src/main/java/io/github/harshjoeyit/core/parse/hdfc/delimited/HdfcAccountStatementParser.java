@@ -1,6 +1,8 @@
 package io.github.harshjoeyit.core.parse.hdfc.delimited;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
+import io.github.harshjoeyit.core.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnMode;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
 import io.github.harshjoeyit.core.parse.Parser;
 import io.github.harshjoeyit.core.parse.exception.MalformedCsvException;

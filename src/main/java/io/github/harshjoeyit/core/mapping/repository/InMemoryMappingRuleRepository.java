@@ -3,7 +3,7 @@ package io.github.harshjoeyit.core.mapping.repository;
 import io.github.harshjoeyit.core.exception.DuplicateMappingRuleException;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
 import io.github.harshjoeyit.core.mapping.model.MappingRuleEntry;
-import io.github.harshjoeyit.core.model.SaveRule.SaveRuleByType;
+import io.github.harshjoeyit.core.mapping.model.SaveRule.SaveRuleByType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;

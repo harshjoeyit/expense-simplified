@@ -3,9 +3,9 @@ package io.github.harshjoeyit.service;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
 import io.github.harshjoeyit.core.mapping.model.MappingRuleEntry;
 import io.github.harshjoeyit.core.mapping.repository.MappingRuleRepository;
-import io.github.harshjoeyit.core.model.SaveRule.SaveRuleByType;
+import io.github.harshjoeyit.core.mapping.model.SaveRule.SaveRuleByType;
 import io.github.harshjoeyit.core.model.TxnCategory;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.TxnType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

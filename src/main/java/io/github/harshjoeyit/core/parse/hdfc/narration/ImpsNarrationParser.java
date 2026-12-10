@@ -3,7 +3,7 @@ package io.github.harshjoeyit.core.parse.hdfc.narration;
 import io.github.harshjoeyit.core.parse.exception.MalformedNarrationException;
 import io.github.harshjoeyit.core.parse.model.NarrationParseResult;
 import io.github.harshjoeyit.core.parse.model.NarrationType;
-import io.github.harshjoeyit.core.parse.model.TxnMode;
+import io.github.harshjoeyit.core.model.TxnMode;
 import org.springframework.stereotype.Component;
 
 /**

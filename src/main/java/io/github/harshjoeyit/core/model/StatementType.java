@@ -1,4 +1,4 @@
-package io.github.harshjoeyit.cli.command;
+package io.github.harshjoeyit.core.model;
 
 import lombok.Getter;
 

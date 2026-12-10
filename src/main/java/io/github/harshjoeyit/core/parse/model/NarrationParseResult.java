@@ -1,5 +1,7 @@
 package io.github.harshjoeyit.core.parse.model;
 
+import io.github.harshjoeyit.core.model.CounterpartyType;
+import io.github.harshjoeyit.core.model.TxnMode;
 import lombok.*;
 
 import java.time.LocalTime;

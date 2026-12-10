@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.export.model;
 
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.TxnType;
 
 import java.util.List;
 

@@ -3,7 +3,7 @@ package io.github.harshjoeyit.enrichment.service;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.model.StatementReviewStatus;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.core.repository.InMemoryStatementRepository;
 import io.github.harshjoeyit.core.repository.InMemoryTransactionRepository;
 import io.github.harshjoeyit.enrichment.client.ImapEmailReader;

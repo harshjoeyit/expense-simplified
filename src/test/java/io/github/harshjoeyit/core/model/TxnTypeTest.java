@@ -1,4 +1,4 @@
-package io.github.harshjoeyit.core.parse.model;
+package io.github.harshjoeyit.core.model;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

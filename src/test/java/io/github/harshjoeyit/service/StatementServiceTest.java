@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.service;
 
-import io.github.harshjoeyit.cli.command.StatementType;
+import io.github.harshjoeyit.core.model.StatementType;
 import io.github.harshjoeyit.core.dedup.DeduplicationResult;
 import io.github.harshjoeyit.core.dedup.TransactionDeduplicationEngine;
 import io.github.harshjoeyit.core.mapping.TransactionMapper;
@@ -17,7 +17,7 @@ import io.github.harshjoeyit.core.parse.icici.pdf.IciciCreditCardStatementParser
 import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStatementParser;
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
-import io.github.harshjoeyit.model.StatementImportResult;
+import io.github.harshjoeyit.core.model.StatementImportResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -138,7 +138,7 @@ class StatementServiceTest {
         when(deduplicationEngine.deduplicate("HDFC_SAVINGS", List.of(parsed))).thenReturn(collisionResult);
 
         StatementImportResult result = statementService.importStatement(
-                tempFile, FileType.DELIMITED, io.github.harshjoeyit.cli.command.StatementType.HDFC_ACC, "HDFC_SAVINGS");
+                tempFile, FileType.DELIMITED, io.github.harshjoeyit.core.model.StatementType.HDFC_ACC, "HDFC_SAVINGS");
 
         assertThat(result.statement()).isNull();
         assertThat(result.dedupResult().hasCrossInstrumentCollision()).isTrue();
@@ -162,7 +162,7 @@ class StatementServiceTest {
         when(deduplicationEngine.deduplicate("HDFC_SAVINGS", List.of(parsed))).thenReturn(fullDupResult);
 
         StatementImportResult result = statementService.importStatement(
-                tempFile, FileType.DELIMITED, io.github.harshjoeyit.cli.command.StatementType.HDFC_ACC, "HDFC_SAVINGS");
+                tempFile, FileType.DELIMITED, io.github.harshjoeyit.core.model.StatementType.HDFC_ACC, "HDFC_SAVINGS");
 
         assertThat(result.statement()).isNull();
         assertThat(result.dedupResult().isFullDuplicate()).isTrue();
@@ -190,7 +190,7 @@ class StatementServiceTest {
         });
 
         StatementImportResult result = statementService.importStatement(
-                tempFile, FileType.DELIMITED, io.github.harshjoeyit.cli.command.StatementType.HDFC_ACC, "HDFC_SAVINGS");
+                tempFile, FileType.DELIMITED, io.github.harshjoeyit.core.model.StatementType.HDFC_ACC, "HDFC_SAVINGS");
 
         assertThat(result.statement()).isNotNull();
         assertThat(result.statement().instrumentId()).isEqualTo("HDFC_SAVINGS");
@@ -221,7 +221,7 @@ class StatementServiceTest {
         });
 
         StatementImportResult result = statementService.importStatement(
-                pdfFile, FileType.PDF, io.github.harshjoeyit.cli.command.StatementType.ICICI_CC, "ICICI_RUBYX", "secret");
+                pdfFile, FileType.PDF, io.github.harshjoeyit.core.model.StatementType.ICICI_CC, "ICICI_RUBYX", "secret");
 
         assertThat(result.statement()).isNotNull();
         assertThat(result.statement().fileType()).isEqualTo(FileType.PDF);
@@ -236,7 +236,7 @@ class StatementServiceTest {
         java.io.File pdfFile = java.nio.file.Files.createFile(tempDir.resolve("hdfc.pdf")).toFile();
 
         assertThatThrownBy(() -> statementService.importStatement(
-                pdfFile, FileType.PDF, io.github.harshjoeyit.cli.command.StatementType.HDFC_ACC, "HDFC_SAVINGS", null))
+                pdfFile, FileType.PDF, io.github.harshjoeyit.core.model.StatementType.HDFC_ACC, "HDFC_SAVINGS", null))
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("PDF format is not supported");
     }
@@ -246,7 +246,7 @@ class StatementServiceTest {
         java.io.File csvFile = java.nio.file.Files.createFile(tempDir.resolve("icici.csv")).toFile();
 
         assertThatThrownBy(() -> statementService.importStatement(
-                csvFile, FileType.DELIMITED, io.github.harshjoeyit.cli.command.StatementType.ICICI_CC, "ICICI_RUBYX"))
+                csvFile, FileType.DELIMITED, io.github.harshjoeyit.core.model.StatementType.ICICI_CC, "ICICI_RUBYX"))
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("Delimited/CSV format is not supported");
     }

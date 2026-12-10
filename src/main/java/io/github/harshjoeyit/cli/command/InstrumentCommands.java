@@ -3,6 +3,7 @@ package io.github.harshjoeyit.cli.command;
 import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
 import io.github.harshjoeyit.core.exception.DuplicateInstrumentException;
 import io.github.harshjoeyit.core.model.Instrument;
+import io.github.harshjoeyit.core.model.StatementType;
 import io.github.harshjoeyit.service.InstrumentService;
 import lombok.extern.slf4j.Slf4j;
 import org.jline.terminal.Terminal;

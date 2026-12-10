@@ -1,4 +1,4 @@
-package io.github.harshjoeyit.core.model;
+package io.github.harshjoeyit.core.mapping.model;
 
 import lombok.Builder;
 import lombok.Data;

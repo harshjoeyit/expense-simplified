@@ -3,7 +3,7 @@ package io.github.harshjoeyit.core.repository;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.TxnType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

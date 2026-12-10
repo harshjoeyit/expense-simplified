@@ -1,7 +1,7 @@
 package io.github.harshjoeyit.enrichment.matcher;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.enrichment.model.OrderReceipt;
 import io.github.harshjoeyit.enrichment.model.OrderReceiptItem;
 import io.github.harshjoeyit.enrichment.model.TransactionItem;

@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.core.repository;
 
-import io.github.harshjoeyit.cli.command.StatementType;
+import io.github.harshjoeyit.core.model.StatementType;
 import io.github.harshjoeyit.core.model.Instrument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

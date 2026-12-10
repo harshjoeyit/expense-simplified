@@ -2,10 +2,10 @@ package io.github.harshjoeyit.core.parse.icici.pdf;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
-import io.github.harshjoeyit.core.parse.model.CounterpartyType;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
-import io.github.harshjoeyit.core.parse.model.TxnMode;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.CounterpartyType;
+import io.github.harshjoeyit.core.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnMode;
+import io.github.harshjoeyit.core.model.TxnType;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;

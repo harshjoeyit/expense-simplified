@@ -4,7 +4,7 @@ import io.github.harshjoeyit.core.parse.NarrationTooling;
 import io.github.harshjoeyit.core.parse.exception.MalformedNarrationException;
 import io.github.harshjoeyit.core.parse.model.NarrationParseResult;
 import io.github.harshjoeyit.core.parse.model.NarrationType;
-import io.github.harshjoeyit.core.parse.model.TxnMode;
+import io.github.harshjoeyit.core.model.TxnMode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;

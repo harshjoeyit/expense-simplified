@@ -2,10 +2,11 @@ package io.github.harshjoeyit.service;
 
 import io.github.harshjoeyit.core.mapping.TransactionMapper;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
+import io.github.harshjoeyit.core.mapping.model.SaveRule;
 import io.github.harshjoeyit.core.mapping.repository.InMemoryMappingRuleRepository;
 import io.github.harshjoeyit.core.model.*;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnType;
 import io.github.harshjoeyit.core.repository.InMemoryStatementRepository;
 import io.github.harshjoeyit.core.repository.InMemoryTransactionRepository;
 import org.junit.jupiter.api.BeforeEach;

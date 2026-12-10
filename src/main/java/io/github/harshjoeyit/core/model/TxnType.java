@@ -1,4 +1,4 @@
-package io.github.harshjoeyit.core.parse.model;
+package io.github.harshjoeyit.core.model;
 
 /**
  * Denotes the accounting / financial nature of this transaction. Ex - an expense, income, asset transfer, or debt.

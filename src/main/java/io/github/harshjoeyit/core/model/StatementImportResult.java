@@ -1,4 +1,4 @@
-package io.github.harshjoeyit.model;
+package io.github.harshjoeyit.core.model;
 
 import io.github.harshjoeyit.core.dedup.DeduplicationResult;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;

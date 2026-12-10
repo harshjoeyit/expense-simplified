@@ -3,7 +3,7 @@ package io.github.harshjoeyit.core.parse.icici.pdf;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.parse.exception.MalformedPdfException;
 import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;

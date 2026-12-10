@@ -1,7 +1,7 @@
 package io.github.harshjoeyit.core.mapping.model;
 
 import io.github.harshjoeyit.core.model.TxnCategory;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.TxnType;
 import lombok.Builder;
 
 @Builder

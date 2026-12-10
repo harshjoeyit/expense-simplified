@@ -1,4 +1,4 @@
-package io.github.harshjoeyit.core.parse.model;
+package io.github.harshjoeyit.core.model;
 
 public enum TxnDirection {
     DEBIT,

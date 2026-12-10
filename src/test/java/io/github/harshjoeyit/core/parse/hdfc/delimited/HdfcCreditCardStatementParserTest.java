@@ -2,10 +2,10 @@ package io.github.harshjoeyit.core.parse.hdfc.delimited;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.parse.exception.MalformedCsvException;
-import io.github.harshjoeyit.core.parse.model.CounterpartyType;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
-import io.github.harshjoeyit.core.parse.model.TxnMode;
-import io.github.harshjoeyit.core.parse.model.TxnType;
+import io.github.harshjoeyit.core.model.CounterpartyType;
+import io.github.harshjoeyit.core.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnMode;
+import io.github.harshjoeyit.core.model.TxnType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

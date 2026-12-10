@@ -3,7 +3,7 @@ package io.github.harshjoeyit.cli.command;
 import io.github.harshjoeyit.cli.helper.SplitPromptHelper;
 import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.split.model.SplitPostResult;
 import io.github.harshjoeyit.split.model.TransactionSplit;
 import io.github.harshjoeyit.split.service.SplitService;

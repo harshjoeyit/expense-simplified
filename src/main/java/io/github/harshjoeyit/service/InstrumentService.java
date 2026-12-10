@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.service;
 
-import io.github.harshjoeyit.cli.command.StatementType;
+import io.github.harshjoeyit.core.model.StatementType;
 import io.github.harshjoeyit.core.exception.DuplicateInstrumentException;
 import io.github.harshjoeyit.core.model.Instrument;
 import io.github.harshjoeyit.core.repository.InstrumentRepository;

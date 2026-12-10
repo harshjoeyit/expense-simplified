@@ -1,7 +1,7 @@
 package io.github.harshjoeyit.core.dedup;
 
 import io.github.harshjoeyit.core.model.NormalizedTransaction;
-import io.github.harshjoeyit.core.parse.model.TxnDirection;
+import io.github.harshjoeyit.core.model.TxnDirection;
 
 import java.time.LocalDate;
 
