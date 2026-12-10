@@ -145,3 +145,14 @@ Package the executable JAR:
 ```bash
 mvn package
 ```
+
+## FAQ
+
+### How do I create a Gmail App Password for email enrichment?
+
+Gmail requires an App Password instead of your regular Google account password for IMAP access.
+
+1. Turn on **2-Step Verification** in your Google Account security settings.
+2. Open [Google App Passwords](https://myaccount.google.com/apppasswords) (or go to [myaccount.google.com](https://myaccount.google.com/) and search for **App Passwords**).
+3. Enter an app name (for example, `expense-simplified`) and click **Create**.
+4. Copy the 16-character password and paste it when `email-account-add` prompts for **App Password**.
