@@ -51,6 +51,12 @@ public enum AppSettingKey {
             "Additional seconds to wait if email enrichment exceeds initial timeout (5-120s)",
             "30",
             AppSettingKey::validateEnrichmentWaitExtension
+    ),
+    EMAIL_ENRICHMENT_ENABLED(
+            "email_enrichment_enabled",
+            "Enable email receipt enrichment during import and review (true/false)",
+            "true",
+            AppSettingKey::validateBoolean
     );
 
     private final String key;
@@ -133,6 +139,14 @@ public enum AppSettingKey {
             }
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Value must be a valid integer, got: " + value);
+        }
+    }
+
+    private static void validateBoolean(String value) {
+        validateNonBlank(value);
+        String trimmed = value.trim().toLowerCase();
+        if (!"true".equals(trimmed) && !"false".equals(trimmed)) {
+            throw new IllegalArgumentException("Value must be 'true' or 'false', got: " + value);
         }
     }
 }

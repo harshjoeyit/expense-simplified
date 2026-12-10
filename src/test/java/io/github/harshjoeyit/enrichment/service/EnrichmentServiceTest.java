@@ -7,14 +7,17 @@ import io.github.harshjoeyit.core.parse.model.TxnDirection;
 import io.github.harshjoeyit.core.repository.InMemoryStatementRepository;
 import io.github.harshjoeyit.core.repository.InMemoryTransactionRepository;
 import io.github.harshjoeyit.enrichment.client.ImapEmailReader;
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig;
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig.EmailAccountConfig;
 import io.github.harshjoeyit.enrichment.matcher.TransactionReceiptMatcher;
+import io.github.harshjoeyit.enrichment.model.EmailAccount;
 import io.github.harshjoeyit.enrichment.model.EnrichmentStatus;
 import io.github.harshjoeyit.enrichment.model.OrderReceipt;
 import io.github.harshjoeyit.enrichment.model.OrderReceiptItem;
 import io.github.harshjoeyit.enrichment.model.TransactionItem;
+import io.github.harshjoeyit.enrichment.repository.InMemoryEmailAccountRepository;
 import io.github.harshjoeyit.enrichment.repository.InMemoryTransactionItemRepository;
+import io.github.harshjoeyit.settings.model.AppSettingKey;
+import io.github.harshjoeyit.settings.repository.InMemoryAppSettingsRepository;
+import io.github.harshjoeyit.settings.service.SettingsService;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.MessagingException;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,25 +40,32 @@ class EnrichmentServiceTest {
     private InMemoryTransactionItemRepository itemRepository;
     private InMemoryTransactionRepository transactionRepository;
     private InMemoryStatementRepository statementRepository;
+    private InMemoryEmailAccountRepository emailAccountRepository;
+    private SettingsService settingsService;
     private TransactionReceiptMatcher matcher;
     private StubEmailReader emailReader;
+    private EnrichmentService service;
 
     @BeforeEach
     void setUp() {
         itemRepository = new InMemoryTransactionItemRepository();
         transactionRepository = new InMemoryTransactionRepository();
         statementRepository = new InMemoryStatementRepository();
+        emailAccountRepository = new InMemoryEmailAccountRepository();
+        settingsService = new SettingsService(new InMemoryAppSettingsRepository());
         matcher = new TransactionReceiptMatcher();
         emailReader = new StubEmailReader();
+        service = new EnrichmentService(
+                emailAccountRepository, settingsService, emailReader, matcher,
+                itemRepository, transactionRepository, statementRepository
+        );
     }
 
     @Test
     @DisplayName("enrichStatementAsync returns NOT_STARTED if plugin is disabled")
     void enrichStatementAsync_whenDisabled_marksNotStarted() {
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(false, null, null, Collections.emptyList());
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
+        settingsService.setSetting(AppSettingKey.EMAIL_ENRICHMENT_ENABLED, "false");
+        emailAccountRepository.save(sampleAccount());
 
         Long stmtId = 1L;
         statementRepository.saveStatement(Statement.builder().id(stmtId).build());
@@ -68,13 +78,7 @@ class EnrichmentServiceTest {
     @Test
     @DisplayName("enrichStatementAsync fetches receipts, matches, and saves items")
     void enrichStatementAsync_whenEnabled_enrichesAndMarksCompleted() {
-        EmailAccountConfig account = new EmailAccountConfig(
-                "Personal", "imap.gmail.com", 993, true, "test@gmail.com", "pass", List.of("SWIGGY"), 15, List.of("INBOX")
-        );
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(true, null, null, List.of(account));
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
+        emailAccountRepository.save(sampleAccount());
 
         Long stmtId = 1L;
         statementRepository.saveStatement(Statement.builder()
@@ -122,14 +126,8 @@ class EnrichmentServiceTest {
     @Test
     @DisplayName("enrichStatementAsync records FAILED status if exception occurs")
     void enrichStatementAsync_whenException_marksFailed() {
-        EmailAccountConfig account = new EmailAccountConfig(
-                "Personal", "imap.gmail.com", 993, true, "test@gmail.com", "pass", List.of("SWIGGY"), 15, List.of("INBOX")
-        );
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(true, null, null, List.of(account));
+        emailAccountRepository.save(sampleAccount());
         emailReader.throwException = true;
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
 
         Long stmtId = 1L;
         statementRepository.saveStatement(Statement.builder().id(stmtId).build());
@@ -152,13 +150,7 @@ class EnrichmentServiceTest {
     @Test
     @DisplayName("enrichStatementAsync uses class-level default search window buffer (2 days before, 1 day after)")
     void enrichStatementAsync_usesDefaultSearchWindowBuffer() {
-        EmailAccountConfig account = new EmailAccountConfig(
-                "Personal", "imap.gmail.com", 993, true, "test@gmail.com", "pass", List.of("SWIGGY"), 15, List.of("INBOX")
-        );
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(true, null, null, List.of(account));
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
+        emailAccountRepository.save(sampleAccount());
 
         Long stmtId = 1L;
         statementRepository.saveStatement(Statement.builder().id(stmtId).build());
@@ -180,13 +172,7 @@ class EnrichmentServiceTest {
     @Test
     @DisplayName("enrichStatementAsync persists readable cause-based error messages")
     void enrichStatementAsync_mapsThrowableCausesToClearErrorMessages() {
-        EmailAccountConfig account = new EmailAccountConfig(
-                "Personal", "imap.gmail.com", 993, true, "test@gmail.com", "pass", List.of("SWIGGY"), 15, List.of("INBOX")
-        );
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(true, null, null, List.of(account));
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
+        emailAccountRepository.save(sampleAccount());
 
         Long stmtId = 1L;
         statementRepository.saveStatement(Statement.builder().id(stmtId).build());
@@ -233,11 +219,6 @@ class EnrichmentServiceTest {
                 .enrichmentStatus(EnrichmentStatus.IN_PROGRESS)
                 .build());
 
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(true, null, null, Collections.emptyList());
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
-
         assertThat(service.getStatus(stmtId)).isEqualTo(EnrichmentStatus.FAILED);
         assertThat(service.getErrorMessage(stmtId)).isEqualTo("Previous enrichment was interrupted");
         Statement saved = statementRepository.findById(stmtId).orElseThrow();
@@ -254,10 +235,7 @@ class EnrichmentServiceTest {
                 .enrichmentError("Email connection timed out")
                 .build());
 
-        EmailEnrichmentConfig props = new EmailEnrichmentConfig(false, null, null, Collections.emptyList());
-        EnrichmentService service = new EnrichmentService(
-                props, emailReader, matcher, itemRepository, transactionRepository, statementRepository
-        );
+        settingsService.setSetting(AppSettingKey.EMAIL_ENRICHMENT_ENABLED, "false");
 
         assertThat(service.isFailureDismissed(stmtId)).isFalse();
 
@@ -272,6 +250,14 @@ class EnrichmentServiceTest {
         assertThat(service.isFailureDismissed(stmtId)).isFalse();
     }
 
+    private static EmailAccount sampleAccount() {
+        return new EmailAccount(
+                null, "Personal", "imap.gmail.com", 993, true,
+                "test@gmail.com", "pass", List.of("SWIGGY"), 15, List.of("INBOX"),
+                true, null, null
+        );
+    }
+
     private static class StubEmailReader extends ImapEmailReader {
         List<OrderReceipt> receiptsToReturn = Collections.emptyList();
         boolean throwException = false;
@@ -284,7 +270,7 @@ class EnrichmentServiceTest {
         }
 
         @Override
-        public List<OrderReceipt> fetchReceipts(EmailAccountConfig account, LocalDate startDate, LocalDate endDate) {
+        public List<OrderReceipt> fetchReceipts(EmailAccount account, LocalDate startDate, LocalDate endDate) {
             this.capturedStartDate = startDate;
             this.capturedEndDate = endDate;
             if (customException != null) {

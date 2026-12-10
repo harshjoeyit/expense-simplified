@@ -119,4 +119,18 @@ class AppSettingKeyTest {
         assertThatThrownBy(() -> AppSettingKey.ENRICHMENT_WAIT_EXTENSION_SECONDS.validate("-10"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void validateEmailEnrichmentEnabled_validBooleansPass() {
+        AppSettingKey.EMAIL_ENRICHMENT_ENABLED.validate("true");
+        AppSettingKey.EMAIL_ENRICHMENT_ENABLED.validate("false");
+        AppSettingKey.EMAIL_ENRICHMENT_ENABLED.validate("TRUE");
+    }
+
+    @Test
+    void validateEmailEnrichmentEnabled_invalidValuesThrowException() {
+        assertThatThrownBy(() -> AppSettingKey.EMAIL_ENRICHMENT_ENABLED.validate("yes"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'true' or 'false'");
+    }
 }

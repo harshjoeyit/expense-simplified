@@ -1,7 +1,4 @@
 spring:
-  config:
-    import:
-      - optional:file:./email-enrichment.yml
   datasource:
     url: jdbc:sqlite:${EXPENSE_SIMPLIFIED_DEV_DB:./expense-simplified-dev.db}?journal_mode=WAL&foreign_keys=ON&busy_timeout=5000
 

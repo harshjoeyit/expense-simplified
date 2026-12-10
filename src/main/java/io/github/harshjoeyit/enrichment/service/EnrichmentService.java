@@ -5,13 +5,15 @@ import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
 import io.github.harshjoeyit.enrichment.client.ImapEmailReader;
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig;
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig.EmailAccountConfig;
 import io.github.harshjoeyit.enrichment.matcher.TransactionReceiptMatcher;
+import io.github.harshjoeyit.enrichment.model.EmailAccount;
 import io.github.harshjoeyit.enrichment.model.EnrichmentStatus;
 import io.github.harshjoeyit.enrichment.model.OrderReceipt;
 import io.github.harshjoeyit.enrichment.model.TransactionItem;
+import io.github.harshjoeyit.enrichment.repository.EmailAccountRepository;
 import io.github.harshjoeyit.enrichment.repository.TransactionItemRepository;
+import io.github.harshjoeyit.settings.model.AppSettingKey;
+import io.github.harshjoeyit.settings.service.SettingsService;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.FolderNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +45,8 @@ public class EnrichmentService {
             Map.entry("connection refused", "Could not connect to email server")
     );
 
-    private final EmailEnrichmentConfig config;
+    private final EmailAccountRepository emailAccountRepository;
+    private final SettingsService settingsService;
     private final ImapEmailReader emailReader;
     private final TransactionReceiptMatcher matcher;
     private final TransactionItemRepository itemRepository;
@@ -56,14 +59,16 @@ public class EnrichmentService {
     private final Set<Long> dismissedFailures = ConcurrentHashMap.newKeySet();
 
     public EnrichmentService(
-            EmailEnrichmentConfig config,
+            EmailAccountRepository emailAccountRepository,
+            SettingsService settingsService,
             ImapEmailReader emailReader,
             TransactionReceiptMatcher matcher,
             TransactionItemRepository itemRepository,
             TransactionRepository transactionRepository,
             StatementRepository statementRepository
     ) {
-        this.config = config;
+        this.emailAccountRepository = Objects.requireNonNull(emailAccountRepository, "emailAccountRepository must not be null");
+        this.settingsService = Objects.requireNonNull(settingsService, "settingsService must not be null");
         this.emailReader = emailReader;
         this.matcher = matcher;
         this.itemRepository = itemRepository;
@@ -72,8 +77,10 @@ public class EnrichmentService {
     }
 
     public boolean isEnabled() {
-        return config != null && config.enabled()
-                && config.accounts() != null && !config.accounts().isEmpty();
+        boolean globallyEnabled = settingsService.getSetting(AppSettingKey.EMAIL_ENRICHMENT_ENABLED)
+                .map(Boolean::parseBoolean)
+                .orElse(true);
+        return globallyEnabled && !emailAccountRepository.findEnabled().isEmpty();
     }
 
     public EnrichmentStatus getStatus(Long statementId) {
@@ -161,7 +168,7 @@ public class EnrichmentService {
                 LocalDate searchEnd = maxDate.plusDays(searchDaysAfter);
 
                 List<OrderReceipt> allReceipts = new ArrayList<>();
-                for (EmailAccountConfig account : config.accounts()) {
+                for (EmailAccount account : emailAccountRepository.findEnabled()) {
                     try {
                         List<OrderReceipt> receipts = emailReader.fetchReceipts(account, searchStart, searchEnd);
                         allReceipts.addAll(receipts);

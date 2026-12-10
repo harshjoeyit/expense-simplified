@@ -28,18 +28,9 @@ It imports bank and credit card statements, removes duplicate entries, categoriz
 
 ### 1. Configure Application Files
 
-The application uses YAML configuration files. Example templates exist in `src/main/resources/`.
-
-Create your local configuration files from the templates:
-
-```bash
-# Optional: Email enrichment (IMAP credentials)
-cp src/main/resources/email-enrichment.example.yml src/main/resources/email-enrichment.yml
-```
-
 > [!NOTE]
-> Friends, instruments, and mapping rules are stored in SQLite and managed directly in the CLI (`friend-add`, `instrument-add`, `rule-add`).
-> Personal configuration files, database files (`*.db`), log files, and exports stay untracked by git to keep financial data private.
+> Friends, instruments, mapping rules, and email accounts for transaction enrichment are stored in SQLite and managed directly in the CLI (`friend-add`, `instrument-add`, `rule-add`, `email-account-add`).
+> Database files (`*.db`), log files, and exports stay untracked by git to keep financial data private.
 
 ### 2. Configure Logging (Optional)
 
@@ -122,6 +113,13 @@ The interactive shell provides the following command groups:
 - `friend-add`: Adds a new friend.
 - `friend-update`: Updates an existing friend.
 - `friend-delete`: Removes a friend.
+
+### Email Account Commands
+- `email-accounts`: Lists all configured email accounts.
+- `email-account-add`: Adds an email account and tests its IMAP connection.
+- `email-account-update`: Updates an email account and re-tests its IMAP connection.
+- `email-account-delete`: Deletes an email account.
+- `email-account-test`: Tests IMAP login for a configured email account.
 
 ### Settings Commands
 - `settings`: Displays application settings.

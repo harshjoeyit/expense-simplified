@@ -1,34 +1,26 @@
 package io.github.harshjoeyit.enrichment.matcher;
 
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
 
 /**
- * Implementation of {@link PlatformAliasProvider} backed by configuration properties
- * or custom platform-to-aliases mappings.
+ * Implementation of {@link PlatformAliasProvider} with built-in platform-to-alias defaults
+ * or custom mappings for tests.
  */
 @Component
 public class ConfigPlatformAliasProvider implements PlatformAliasProvider {
 
+    private static final Map<String, List<String>> DEFAULT_ALIASES = Map.of(
+            "SWIGGY", List.of("SWIGGY", "INSTAMART"),
+            "AMAZON", List.of("AMAZON", "AMZN", "ASSPL"),
+            "FLIPKART", List.of("FLIPKART", "FKART")
+    );
+
     private final Map<String, List<String>> aliases = new HashMap<>();
 
     public ConfigPlatformAliasProvider() {
-        this((EmailEnrichmentConfig) null);
-    }
-
-    @Autowired(required = false)
-    public ConfigPlatformAliasProvider(EmailEnrichmentConfig config) {
-        if (config != null && config.platforms() != null) {
-            config.platforms().forEach((k, v) -> {
-                if (k != null && v != null) {
-                    aliases.put(k.toUpperCase(Locale.ROOT),
-                            v.stream().map(s -> s.toUpperCase(Locale.ROOT)).toList());
-                }
-            });
-        }
+        this(DEFAULT_ALIASES);
     }
 
     public ConfigPlatformAliasProvider(Map<String, List<String>> customAliases) {

@@ -45,4 +45,25 @@ class TerminalPromptHelperTest {
         Optional<String> result = helper.promptPassword("Password:", null, null, null);
         assertThat(result).isEmpty();
     }
+
+    @Test
+    void runWithSpinner_executesTaskWithAndWithoutTerminal() throws Exception {
+        assertThat(helper.runWithSpinner("Connecting", () -> "ok", null)).isEqualTo("ok");
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (Terminal terminal = TerminalBuilder.builder()
+                .streams(new ByteArrayInputStream(new byte[0]), out)
+                .dumb(true)
+                .build()) {
+            String result = helper.runWithSpinner("Connecting", () -> {
+                try {
+                    Thread.sleep(50);
+                } catch (InterruptedException ignored) {
+                }
+                return "connected";
+            }, terminal);
+            assertThat(result).isEqualTo("connected");
+            assertThat(out.toString()).contains("Connecting...");
+        }
+    }
 }

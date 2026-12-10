@@ -9,7 +9,6 @@ spring:
   config:
     import:
       - optional:classpath:export-profile.yml
-      - optional:file:${user.home}/.expense-simplified/email-enrichment.yml
 
   datasource:
     url: jdbc:sqlite:${user.home}/.expense-simplified/expense-simplified.db?journal_mode=WAL&foreign_keys=ON&busy_timeout=5000
@@ -24,28 +23,6 @@ spring:
 app:
 #  persistence: in-memory
   persistence: sqlite
-  plugins:
-    email-enrichment:
-      enabled: false
-      platforms:
-        SWIGGY:
-          - SWIGGY
-          - INSTAMART
-        AMAZON:
-          - AMAZON
-          - AMZN
-          - ASSPL
-        FLIPKART:
-          - FLIPKART
-          - FKART
-      default-config:
-        ssl: true
-        port: 993
-        timeout-seconds: 15
-        folders:
-          - INBOX
-          - "[Gmail]/All Mail"
-      accounts: []
 
 logging:
   file:

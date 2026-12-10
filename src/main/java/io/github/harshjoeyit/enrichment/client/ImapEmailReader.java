@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.enrichment.client;
 
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig.EmailAccountConfig;
+import io.github.harshjoeyit.enrichment.model.EmailAccount;
 import io.github.harshjoeyit.enrichment.model.OrderReceipt;
 import io.github.harshjoeyit.enrichment.parser.EmailReceiptParser;
 import jakarta.mail.*;
@@ -23,7 +23,24 @@ public class ImapEmailReader {
         this.parsers = parsers != null ? parsers : Collections.emptyList();
     }
 
-    public List<OrderReceipt> fetchReceipts(EmailAccountConfig account, LocalDate startDate, LocalDate endDate) {
+    public void testConnection(EmailAccount account) throws MessagingException {
+        if (account == null || account.host() == null || account.username() == null || account.password() == null) {
+            throw new IllegalArgumentException("Email account host, username, and password are required");
+        }
+        Store store = null;
+        try {
+            store = connectStore(account);
+        } finally {
+            if (store != null) {
+                try {
+                    store.close();
+                } catch (MessagingException ignored) {
+                }
+            }
+        }
+    }
+
+    public List<OrderReceipt> fetchReceipts(EmailAccount account, LocalDate startDate, LocalDate endDate) {
         List<String> senderKeywords = (account != null && account.platforms() != null)
                 ? account.platforms()
                 : Collections.emptyList();
@@ -31,7 +48,7 @@ public class ImapEmailReader {
     }
 
     public List<OrderReceipt> fetchReceipts(
-            EmailAccountConfig account,
+            EmailAccount account,
             LocalDate startDate,
             LocalDate endDate,
             List<String> senderSearchStrings
@@ -49,24 +66,11 @@ public class ImapEmailReader {
         log.info("Connecting to IMAP [{}] for user: {} (range: {} to {}, senders: {})",
                 account.host(), account.username(), startDate, endDate, senderSearchStrings);
 
-        Properties props = new Properties();
-
-        String protocol = Boolean.TRUE.equals(account.ssl()) ? "imaps" : "imap";
-        props.put("mail." + protocol + ".host", account.host());
-        props.put("mail." + protocol + ".port", String.valueOf(account.port()));
-        props.put("mail." + protocol + ".ssl.enable", String.valueOf(account.ssl()));
-
-        int timeoutMs = account.timeoutSeconds() != null ? account.timeoutSeconds() * 1000 : 15000;
-        props.put("mail." + protocol + ".connectiontimeout", String.valueOf(timeoutMs));
-        props.put("mail." + protocol + ".timeout", String.valueOf(timeoutMs));
-
-        Session session = Session.getInstance(props);
         Store store = null;
         Map<String, OrderReceipt> receiptsByKey = new LinkedHashMap<>();
 
         try {
-            store = session.getStore(protocol);
-            store.connect(account.host(), account.username(), account.password());
+            store = connectStore(account);
 
             for (String folderName : account.folders()) {
                 Folder folder = null;
@@ -265,5 +269,22 @@ public class ImapEmailReader {
                 , part.getContentType());
 
         return "";
+    }
+
+    private Store connectStore(EmailAccount account) throws MessagingException {
+        Properties props = new Properties();
+        String protocol = account.ssl() ? "imaps" : "imap";
+        props.put("mail." + protocol + ".host", account.host());
+        props.put("mail." + protocol + ".port", String.valueOf(account.port()));
+        props.put("mail." + protocol + ".ssl.enable", String.valueOf(account.ssl()));
+
+        int timeoutMs = account.timeoutSeconds() > 0 ? account.timeoutSeconds() * 1000 : 15000;
+        props.put("mail." + protocol + ".connectiontimeout", String.valueOf(timeoutMs));
+        props.put("mail." + protocol + ".timeout", String.valueOf(timeoutMs));
+
+        Session session = Session.getInstance(props);
+        Store store = session.getStore(protocol);
+        store.connect(account.host(), account.username(), account.password());
+        return store;
     }
 }

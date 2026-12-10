@@ -1,6 +1,6 @@
 package io.github.harshjoeyit.enrichment.client;
 
-import io.github.harshjoeyit.enrichment.config.EmailEnrichmentConfig.EmailAccountConfig;
+import io.github.harshjoeyit.enrichment.model.EmailAccount;
 import io.github.harshjoeyit.enrichment.model.OrderReceipt;
 import io.github.harshjoeyit.enrichment.parser.EmailReceiptParser;
 import jakarta.mail.Address;
@@ -72,9 +72,9 @@ class ImapEmailReaderTest {
     @Test
     @DisplayName("fetchReceipts returns empty list if account credentials are incomplete")
     void fetchReceipts_withIncompleteAccount_returnsEmptyList() {
-        EmailAccountConfig account = new EmailAccountConfig(
-                "Incomplete", "imap.gmail.com", 993, true,
-                null, null, List.of("SWIGGY"), 15, List.of("INBOX")
+        EmailAccount account = new EmailAccount(
+                1L, "Incomplete", "imap.gmail.com", 993, true,
+                null, null, List.of("SWIGGY"), 15, List.of("INBOX"), true, null, null
         );
 
         List<OrderReceipt> receipts = reader.fetchReceipts(account, LocalDate.now(), LocalDate.now());
@@ -84,9 +84,9 @@ class ImapEmailReaderTest {
     @Test
     @DisplayName("fetchReceipts returns empty list if account has no folders configured")
     void fetchReceipts_withNoFolders_returnsEmptyList() {
-        EmailAccountConfig account = new EmailAccountConfig(
-                "NoFolders", "imap.gmail.com", 993, true,
-                "user@gmail.com", "pass", List.of("SWIGGY"), 15, List.of()
+        EmailAccount account = new EmailAccount(
+                1L, "NoFolders", "imap.gmail.com", 993, true,
+                "user@gmail.com", "pass", List.of("SWIGGY"), 15, List.of(), true, null, null
         );
 
         List<OrderReceipt> receipts = reader.fetchReceipts(account, LocalDate.now(), LocalDate.now());
