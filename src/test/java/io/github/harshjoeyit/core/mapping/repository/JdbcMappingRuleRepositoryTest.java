@@ -1,8 +1,9 @@
 package io.github.harshjoeyit.core.mapping.repository;
 
 import io.github.harshjoeyit.core.exception.DuplicateMappingRuleException;
-import io.github.harshjoeyit.core.mapping.config.MappingConfig;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
+import io.github.harshjoeyit.core.mapping.model.MappingRuleEntry;
+import io.github.harshjoeyit.core.model.SaveRule;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.parse.model.TxnType;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -153,71 +154,40 @@ class JdbcMappingRuleRepositoryTest {
     }
 
     @Test
-    void init_seedsFromMappingConfig_withoutOverwritingExistingEdits() {
-        MappingRule seedRule = MappingRule.builder()
-                .txnType(TxnType.PURCHASE)
-                .txnCategory(TxnCategory.FOOD)
-                .autoReview(false)
-                .build();
+    void findAllAndFindById_returnSavedRuleEntries() {
+        repository.saveByCounterpartyName("Swiggy", MappingRule.builder()
+                .txnType(TxnType.PURCHASE).txnCategory(TxnCategory.DINE_OUT_OR_ORDER).autoReview(true).build());
+        repository.saveByCounterpartyId("test@sbi", MappingRule.builder()
+                .txnType(TxnType.PURCHASE).txnCategory(TxnCategory.UTILITIES).autoReview(false).build());
 
-        MappingConfig customConfig = new MappingConfig(
-                Map.of("test@upi", seedRule),
-                Map.of("Test Merchant", seedRule)
-        );
+        List<MappingRuleEntry> all = repository.findAll();
+        assertThat(all).hasSize(2);
+        assertThat(all).extracting(MappingRuleEntry::ruleKey)
+                .containsExactly("SWIGGY", "TEST@SBI");
+        assertThat(all).extracting(MappingRuleEntry::ruleType)
+                .containsExactly(SaveRule.SaveRuleByType.COUNTERPARTY_NAME, SaveRule.SaveRuleByType.COUNTERPARTY_ID);
 
-        JdbcMappingRuleRepository customRepo = new JdbcMappingRuleRepository(jdbcClient, customConfig);
-        customRepo.init();
-
-        Optional<MappingRule> seededId = customRepo.findByCounterpartyId("test@upi");
-        assertThat(seededId).isPresent().contains(seedRule);
-
-        Optional<MappingRule> seededName = customRepo.findByCounterpartyName("Test Merchant");
-        assertThat(seededName).isPresent().contains(seedRule);
-
-        // User updates rule in DB
-        MappingRule userModifiedRule = MappingRule.builder()
-                .txnType(TxnType.PURCHASE)
-                .txnCategory(TxnCategory.SHOPPING)
-                .autoReview(true)
-                .build();
-        customRepo.saveByCounterpartyId("test@upi", userModifiedRule, true);
-
-        // Re-run init() simulating app restart
-        customRepo.init();
-
-        // Must preserve the user modification
-        Optional<MappingRule> afterRestart = customRepo.findByCounterpartyId("test@upi");
-        assertThat(afterRestart).isPresent().contains(userModifiedRule);
+        MappingRuleEntry first = all.get(0);
+        Optional<MappingRuleEntry> byId = repository.findById(first.id());
+        assertThat(byId).isPresent().contains(first);
     }
 
     @Test
-    void init_restartsDoNotAdvanceSqliteSequence() {
-        MappingRule seedRule = MappingRule.builder()
-                .txnType(TxnType.PURCHASE)
-                .txnCategory(TxnCategory.FOOD)
-                .autoReview(false)
-                .build();
+    void updateByIdAndDeleteById_modifyAndRemoveRule() {
+        repository.saveByCounterpartyName("Swiggy", MappingRule.builder()
+                .txnType(TxnType.PURCHASE).txnCategory(TxnCategory.FOOD).autoReview(false).build());
+        MappingRuleEntry entry = repository.findAll().get(0);
 
-        MappingConfig customConfig = new MappingConfig(
-                Map.of("test@upi", seedRule),
-                Map.of("Test Merchant", seedRule)
-        );
+        repository.updateById(entry.id(), MappingRule.builder()
+                .txnType(TxnType.PURCHASE).txnCategory(TxnCategory.DINE_OUT_OR_ORDER).autoReview(true).build());
 
-        JdbcMappingRuleRepository customRepo = new JdbcMappingRuleRepository(jdbcClient, customConfig);
-        customRepo.init();
+        Optional<MappingRuleEntry> updated = repository.findById(entry.id());
+        assertThat(updated).isPresent();
+        assertThat(updated.get().txnCategory()).isEqualTo(TxnCategory.DINE_OUT_OR_ORDER);
+        assertThat(updated.get().autoReview()).isTrue();
 
-        Integer seqAfterFirstInit = jdbcClient.sql("SELECT seq FROM sqlite_sequence WHERE name = 'mapping_rules'")
-                .query(Integer.class)
-                .single();
-
-        // Re-run init multiple times simulating app restarts
-        customRepo.init();
-        customRepo.init();
-
-        Integer seqAfterSubsequentInits = jdbcClient.sql("SELECT seq FROM sqlite_sequence WHERE name = 'mapping_rules'")
-                .query(Integer.class)
-                .single();
-
-        assertThat(seqAfterSubsequentInits).isEqualTo(seqAfterFirstInit);
+        repository.deleteById(entry.id());
+        assertThat(repository.findById(entry.id())).isEmpty();
+        assertThat(repository.findByCounterpartyName("Swiggy")).isEmpty();
     }
 }

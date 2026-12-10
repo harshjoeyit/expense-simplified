@@ -1,7 +1,6 @@
 package io.github.harshjoeyit.service;
 
 import io.github.harshjoeyit.core.mapping.TransactionMapper;
-import io.github.harshjoeyit.core.mapping.config.MappingConfig;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
 import io.github.harshjoeyit.core.mapping.repository.InMemoryMappingRuleRepository;
 import io.github.harshjoeyit.core.model.*;
@@ -31,7 +30,7 @@ class ReviewWorkflowIntegrationTest {
     void setUp() {
         statementRepository = new InMemoryStatementRepository();
         transactionRepository = new InMemoryTransactionRepository();
-        mappingRuleRepository = new InMemoryMappingRuleRepository(new MappingConfig(Map.of(), Map.of()));
+        mappingRuleRepository = new InMemoryMappingRuleRepository();
         transactionMapper = new TransactionMapper(mappingRuleRepository);
         reviewService = new ReviewService(statementRepository, transactionRepository, mappingRuleRepository, transactionMapper);
     }

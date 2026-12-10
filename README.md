@@ -8,7 +8,7 @@ It imports bank and credit card statements, removes duplicate entries, categoriz
 - **Statement Ingestion**: Imports bank and credit card statements (HDFC bank accounts, HDFC credit cards, Scapia credit cards, ICICI credit card PDFs, and Bank of Baroda account PDFs).
 - **Deduplication**: Identifies and removes duplicate transactions across overlapping statements.
 - **Transaction Review**: Provides an interactive terminal interface (`expsim:>`) to categorize transactions, assign types, and add remarks.
-- **Rule-Based Mapping**: Auto-categorizes transactions using configurable rules in `mapping-rules.yml`.
+- **Rule-Based Mapping**: Auto-categorizes transactions using configurable rules stored in SQLite (`rules`, `rule-add`, `rule-update`, `rule-delete`).
 - **Expense Splitting**: Splits shared expenses with friends using multiple split methods (`EQUAL`, `CUSTOM`, `SHARE`, `PERCENT`).
 - **Receipt Enrichment**: Connects via IMAP to read receipts from Amazon, Flipkart, Swiggy, and Instamart. Matches item-level purchases to statement charges.
 - **CSV Export**: Exports cleaned and reviewed transactions to timestamped CSV files formatted for Notion databases.
@@ -33,15 +33,12 @@ The application uses YAML configuration files. Example templates exist in `src/m
 Create your local configuration files from the templates:
 
 ```bash
-# Mapping rules for auto-categorization
-cp src/main/resources/mapping-rules.example.yml src/main/resources/mapping-rules.yml
-
 # Optional: Email enrichment (IMAP credentials)
 cp src/main/resources/email-enrichment.example.yml src/main/resources/email-enrichment.yml
 ```
 
 > [!NOTE]
-> Friends and instruments (bank accounts and credit cards) are stored in SQLite and managed directly in the CLI (`friend-add`, `instrument-add`).
+> Friends, instruments, and mapping rules are stored in SQLite and managed directly in the CLI (`friend-add`, `instrument-add`, `rule-add`).
 > Personal configuration files, database files (`*.db`), log files, and exports stay untracked by git to keep financial data private.
 
 ### 2. Configure Logging (Optional)
@@ -113,6 +110,12 @@ The interactive shell provides the following command groups:
 - `instrument-add`: Adds a new bank account or credit card instrument.
 - `instrument-update`: Updates an instrument's description, masked number, or unused statement type.
 - `instrument-delete`: Removes an unused instrument.
+
+### Mapping Rule Commands
+- `rules`: Lists all configured mapping rules.
+- `rule-add`: Adds a new transaction mapping rule.
+- `rule-update`: Updates an existing mapping rule.
+- `rule-delete`: Deletes a mapping rule.
 
 ### Friend Commands
 - `friends`: Lists all configured friends.

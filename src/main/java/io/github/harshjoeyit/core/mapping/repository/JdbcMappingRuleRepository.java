@@ -1,11 +1,11 @@
 package io.github.harshjoeyit.core.mapping.repository;
 
 import io.github.harshjoeyit.core.exception.DuplicateMappingRuleException;
-import io.github.harshjoeyit.core.mapping.config.MappingConfig;
 import io.github.harshjoeyit.core.mapping.model.MappingRule;
+import io.github.harshjoeyit.core.mapping.model.MappingRuleEntry;
+import io.github.harshjoeyit.core.model.SaveRule.SaveRuleByType;
 import io.github.harshjoeyit.core.model.TxnCategory;
 import io.github.harshjoeyit.core.parse.model.TxnType;
-import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -22,37 +23,9 @@ import java.util.Optional;
 public class JdbcMappingRuleRepository implements MappingRuleRepository {
 
     private final JdbcClient jdbcClient;
-    private final MappingConfig mappingConfig;
 
-    public JdbcMappingRuleRepository(JdbcClient jdbcClient, MappingConfig mappingConfig) {
+    public JdbcMappingRuleRepository(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
-        this.mappingConfig = mappingConfig;
-    }
-
-    @PostConstruct
-    public void init() {
-        if (mappingConfig == null) {
-            log.warn("No mapping config provided");
-            return;
-        }
-
-        if (mappingConfig.counterpartyIdRules() != null) {
-            log.info("Loading {} Counterparty ID rules into database", mappingConfig.counterpartyIdRules().size());
-            mappingConfig.counterpartyIdRules().forEach((id, rule) ->
-                    insertRuleIfNotExists("COUNTERPARTY_ID", normalize(id), rule)
-            );
-        } else {
-            log.warn("No Counterparty ID rules loaded");
-        }
-
-        if (mappingConfig.counterpartyNameRules() != null) {
-            log.info("Loading {} Counterparty Name rules into database", mappingConfig.counterpartyNameRules().size());
-            mappingConfig.counterpartyNameRules().forEach((name, rule) ->
-                    insertRuleIfNotExists("COUNTERPARTY_NAME", normalize(name), rule)
-            );
-        } else {
-            log.warn("No Counterparty Name rules loaded");
-        }
     }
 
     @Override
@@ -81,6 +54,58 @@ public class JdbcMappingRuleRepository implements MappingRuleRepository {
                 .param("key", key)
                 .query(this::mapRow)
                 .optional();
+    }
+
+    @Override
+    public List<MappingRuleEntry> findAll() {
+        String sql = "SELECT * FROM mapping_rules ORDER BY rule_key ASC, rule_type ASC";
+        return jdbcClient.sql(sql)
+                .query(this::mapEntryRow)
+                .list();
+    }
+
+    @Override
+    public Optional<MappingRuleEntry> findById(Long id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        String sql = "SELECT * FROM mapping_rules WHERE id = :id";
+        return jdbcClient.sql(sql)
+                .param("id", id)
+                .query(this::mapEntryRow)
+                .optional();
+    }
+
+    @Override
+    public void updateById(Long id, MappingRule rule) {
+        if (id == null || rule == null) {
+            return;
+        }
+        String sql = """
+                UPDATE mapping_rules
+                SET category = :category,
+                    type = :type,
+                    auto_review = :autoReview,
+                    updated_at = :updatedAt
+                WHERE id = :id
+                """;
+        jdbcClient.sql(sql)
+                .param("id", id)
+                .param("category", rule.txnCategory() != null ? rule.txnCategory().name() : null)
+                .param("type", rule.txnType() != null ? rule.txnType().name() : null)
+                .param("autoReview", rule.autoReview() ? 1 : 0)
+                .param("updatedAt", LocalDateTime.now().toString())
+                .update();
+    }
+
+    @Override
+    public void deleteById(Long id) {
+        if (id == null) {
+            return;
+        }
+        jdbcClient.sql("DELETE FROM mapping_rules WHERE id = :id")
+                .param("id", id)
+                .update();
     }
 
     @Override
@@ -123,36 +148,6 @@ public class JdbcMappingRuleRepository implements MappingRuleRepository {
                 .query(Integer.class)
                 .single();
         return count != null && count > 0;
-    }
-
-    private void insertRuleIfNotExists(String ruleType, String normalizedKey, MappingRule rule) {
-        if (normalizedKey.isBlank() || rule == null) {
-            return;
-        }
-
-        if (existsRule(ruleType, normalizedKey)) {
-            return;
-        }
-
-        String sql = """
-                INSERT INTO mapping_rules (
-                    rule_type, rule_key, category, type, auto_review, created_at, updated_at
-                ) VALUES (
-                    :ruleType, :ruleKey, :category, :type, :autoReview, :createdAt, :updatedAt
-                )
-                ON CONFLICT(rule_type, rule_key) DO NOTHING
-                """;
-
-        String now = LocalDateTime.now().toString();
-        jdbcClient.sql(sql)
-                .param("ruleType", ruleType)
-                .param("ruleKey", normalizedKey)
-                .param("category", rule.txnCategory() != null ? rule.txnCategory().name() : null)
-                .param("type", rule.txnType() != null ? rule.txnType().name() : null)
-                .param("autoReview", rule.autoReview() ? 1 : 0)
-                .param("createdAt", now)
-                .param("updatedAt", now)
-                .update();
     }
 
     private void upsertRule(String ruleType, String normalizedKey, MappingRule rule) {
@@ -201,6 +196,10 @@ public class JdbcMappingRuleRepository implements MappingRuleRepository {
 
     // Custom mapping logic as mappingRule POJO is not same as the table mapping_rules
     private MappingRule mapRow(ResultSet rs, int rowNum) throws SQLException {
+        return mapEntryRow(rs, rowNum).toRule();
+    }
+
+    private MappingRuleEntry mapEntryRow(ResultSet rs, int rowNum) throws SQLException {
         String categoryStr = rs.getString("category");
         String typeStr = rs.getString("type");
 
@@ -212,7 +211,10 @@ public class JdbcMappingRuleRepository implements MappingRuleRepository {
                 : null;
         boolean autoReview = rs.getInt("auto_review") == 1;
 
-        return MappingRule.builder()
+        return MappingRuleEntry.builder()
+                .id(rs.getLong("id"))
+                .ruleType(SaveRuleByType.valueOf(rs.getString("rule_type")))
+                .ruleKey(rs.getString("rule_key"))
                 .txnCategory(category)
                 .txnType(type)
                 .autoReview(autoReview)

@@ -1489,4 +1489,40 @@ class StatementCommandsTest {
                 .contains("Incorrect PDF password after 3 attempts")
                 .contains("locked-max.pdf");
     }
+
+    @Test
+    @DisplayName("review treats non-purchase pre-typed transaction without category as pre-categorized")
+    void review_whenNonPurchasePreTypedWithoutCategory_treatsAsPreCategorized() throws Exception {
+        Long stmtId = 1L;
+        Long txnId = 10L;
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(txnId)
+                .statementId(stmtId)
+                .amount(5000.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.parse("2024-09-01T10:00:00"))
+                .counterparty("SELF TRANSFER")
+                .mode(TxnMode.UPI)
+                .type(TxnType.SELF_ACCOUNT_TRANSFER)
+                .category(null)
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+
+        when(reviewService.findStatementOrDefaultToLatest(stmtId)).thenReturn(Optional.of(Statement.builder().id(stmtId).build()));
+        when(reviewService.findPendingReviewTransaction(stmtId)).thenReturn(List.of(txn));
+        when(reviewService.getTransaction(txnId)).thenReturn(Optional.of(txn));
+
+        ByteArrayOutputStream out = mockTerminalInput("\r");
+
+        commands.review(stmtId);
+
+        verify(reviewService).resolveTransaction(txnId, TxnType.SELF_ACCOUNT_TRANSFER, null, null, null);
+        String console = out.toString();
+        assertThat(console)
+                .contains("[1/1] ✅")
+                .contains("SELF_ACCOUNT_TRANSFER")
+                .doesNotContain("| null")
+                .contains("[Enter] Confirm  [c] Change Category")
+                .contains("✓ Resolved");
+    }
 }

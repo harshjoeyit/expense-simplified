@@ -51,4 +51,11 @@ public enum TxnType {
             case DEBIT -> DEBIT_TYPES;
         };
     }
+
+    /**
+     * Returns whether transactions of this type require a budget {@link io.github.harshjoeyit.core.model.TxnCategory}.
+     */
+    public boolean requiresCategory() {
+        return this == PURCHASE || this == REFUND;
+    }
 }

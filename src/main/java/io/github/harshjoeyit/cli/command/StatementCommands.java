@@ -278,16 +278,19 @@ public class StatementCommands extends AbstractShellComponent {
                         ? String.format(" | My Share: ₹%.2f", txn.getMyShare())
                         : "";
 
-                boolean isPreCategorized = txn.getCategory() != null && txn.getType() != null;
+                // Consider pre-categorized if type if present, with category (if required by the type)
+                boolean isPreCategorized = txn.getType() != null
+                        && (!txn.getType().requiresCategory() || txn.getCategory() != null);
 
                 // Show transaction snapshot
                 if (isPreCategorized) {
+                    String categoryPart = txn.getCategory() != null ? " | " + txn.getCategory() : "";
                     String remarksPart = (txn.getReviewRemarks() != null && !txn.getReviewRemarks().isBlank())
                             ? " | " + EmailParserUtils.truncate(txn.getReviewRemarks(), 15)
                             : "";
-                    writer.println(String.format("%n[%d/%d] ✅ %s | %s | ₹%.2f (%s%s) | %s | %s | %s | %s%s",
+                    writer.println(String.format("%n[%d/%d] ✅ %s | %s | ₹%.2f (%s%s) | %s | %s | %s%s%s",
                             i + 1, transactions.size(), readFriendlyDateTime(txn.getDatetime()), txn.getMode(),
-                            txn.getAmount(), dir, shareInfo, counterparty, comment, txn.getType(), txn.getCategory(), remarksPart));
+                            txn.getAmount(), dir, shareInfo, counterparty, comment, txn.getType(), categoryPart, remarksPart));
                 } else {
                     writer.println(String.format("%n[%d/%d] %s | %s | ₹%.2f (%s%s) | %s | %s",
                             i + 1, transactions.size(), readFriendlyDateTime(txn.getDatetime()), txn.getMode(),
@@ -516,8 +519,7 @@ public class StatementCommands extends AbstractShellComponent {
     }
 
     private boolean requiresCategory(TxnType txnType) {
-        return txnType == TxnType.PURCHASE
-                || txnType == TxnType.REFUND;
+        return txnType != null && txnType.requiresCategory();
     }
 
     private String readFriendlyDateTime(LocalDateTime dateTime) {
