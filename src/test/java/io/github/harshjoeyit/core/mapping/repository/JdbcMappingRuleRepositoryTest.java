@@ -48,12 +48,12 @@ class JdbcMappingRuleRepositoryTest {
                 .autoReview(true)
                 .build();
 
-        repository.saveByCounterpartyId("  8618514430-2@axl  ", idRule);
+        repository.saveByCounterpartyId("  1234567890-2@axl  ", idRule);
 
-        Optional<MappingRule> match1 = repository.findByCounterpartyId("8618514430-2@AXL");
+        Optional<MappingRule> match1 = repository.findByCounterpartyId("1234567890-2@AXL");
         assertThat(match1).isPresent().contains(idRule);
 
-        Optional<MappingRule> match2 = repository.findByCounterpartyId("   8618514430-2@axl ");
+        Optional<MappingRule> match2 = repository.findByCounterpartyId("   1234567890-2@axl ");
         assertThat(match2).isPresent().contains(idRule);
     }
 

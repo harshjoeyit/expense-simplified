@@ -25,18 +25,18 @@ class InMemoryMappingRuleRepositoryTest {
                 .build();
 
         MappingConfig config = new MappingConfig(
-                Map.of("  8618514430-2@axl  ", idRule),
+                Map.of("  1234567890-2@axl  ", idRule),
                 Map.of()
         );
 
         InMemoryMappingRuleRepository repository = new InMemoryMappingRuleRepository(config);
 
         // Act & Assert 1: Query with uppercase and no spaces
-        Optional<MappingRule> match1 = repository.findByCounterpartyId("8618514430-2@AXL");
+        Optional<MappingRule> match1 = repository.findByCounterpartyId("1234567890-2@AXL");
         assertThat(match1).isPresent().contains(idRule);
 
         // Act & Assert 2: Query with lowercase and different spacing
-        Optional<MappingRule> match2 = repository.findByCounterpartyId("   8618514430-2@axl ");
+        Optional<MappingRule> match2 = repository.findByCounterpartyId("   1234567890-2@axl ");
         assertThat(match2).isPresent().contains(idRule);
     }
 

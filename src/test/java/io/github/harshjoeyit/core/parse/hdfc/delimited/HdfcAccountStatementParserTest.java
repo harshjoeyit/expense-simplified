@@ -46,8 +46,8 @@ class HdfcAccountStatementParserTest {
     @Test
     void parseDelimited_onValidCsv_returnsNormalizedTransactions() throws IOException {
         String csvData = "  Date     ,Narration                                                                                                                ,Value Dat,Debit Amount       ,Credit Amount      ,Chq/Ref Number   ,Closing Balance\n" +
-                " 01/09/26  ,UPI-MD SAHIL AHMED-6901101156@PTYES-SBIN0009144-128824703732-AIRPORT                                                     ,01/09/26 ,        861.00     ,          0.00     ,0000128824703732       ,    206691.81  \n" +
-                " 02/09/26  ,UPI-HARSHIT GANGWAR-HARSHITGANGWAR02@YBL-BARB0VJMNRE-128849238164-CARDS                                                  ,02/09/26 ,          0.00     ,      30000.00     ,0000128849238164       ,    176691.81  ";
+                " 01/09/26  ,UPI-MD SAHIL AHMED-9000000001@PTYES-SBIN0009144-128824703732-AIRPORT                                                     ,01/09/26 ,        861.00     ,          0.00     ,0000128824703732       ,    206691.81  \n" +
+                " 02/09/26  ,UPI-HARSHIT GANGWAR-SAMPLEUSER02@YBL-BARB0VJMNRE-128849238164-CARDS                                                     ,02/09/26 ,          0.00     ,      30000.00     ,0000128849238164       ,    176691.81  ";
 
         BufferedReader reader = new BufferedReader(new StringReader(csvData));
 
@@ -80,12 +80,12 @@ class HdfcAccountStatementParserTest {
                         LocalDateTime.of(2026, 9, 1, 0, 0),
                         LocalDateTime.of(2026, 9, 1, 0, 0),
                         "MD SAHIL AHMED",
-                        "6901101156@PTYES",
+                        "9000000001@PTYES",
                         null,
                         "AIRPORT",
                         "128824703732",
                         TxnReviewStatus.PENDING,
-                        "CSVRecord [comment='null', recordNumber=1, values=[01/09/26, UPI-MD SAHIL AHMED-6901101156@PTYES-SBIN0009144-128824703732-AIRPORT, 01/09/26, 861.00, 0.00, 0000128824703732, 206691.81]]"
+                        "CSVRecord [comment='null', recordNumber=1, values=[01/09/26, UPI-MD SAHIL AHMED-9000000001@PTYES-SBIN0009144-128824703732-AIRPORT, 01/09/26, 861.00, 0.00, 0000128824703732, 206691.81]]"
                 );
 
         // Check second transaction (credit)
@@ -112,7 +112,7 @@ class HdfcAccountStatementParserTest {
                         LocalDateTime.of(2026, 9, 2, 0, 0),
                         LocalDateTime.of(2026, 9, 2, 0, 0),
                         "HARSHIT GANGWAR",
-                        "HARSHITGANGWAR02@YBL",
+                        "SAMPLEUSER02@YBL",
                         null,
                         "CARDS",
                         "128849238164",
@@ -124,13 +124,13 @@ class HdfcAccountStatementParserTest {
     void parseDelimited_onMalformedRow_skipsRowAndContinues() throws IOException {
         String csvData = "Date,Narration,Value Dat,Debit Amount,Credit Amount,Chq/Ref Number,Closing Balance\n" +
                 // Row 1: Valid
-                "01/09/26,UPI-MD SAHIL AHMED-6901101156@PTYES-SBIN0009144-128824703732-AIRPORT,01/09/26,861.00,0.00,0000128824703732,206691.81\n" +
+                "01/09/26,UPI-MD SAHIL AHMED-9000000001@PTYES-SBIN0009144-128824703732-AIRPORT,01/09/26,861.00,0.00,0000128824703732,206691.81\n" +
                 // Row 2: Malformed amount (non-numeric debit amount)
                 "01/09/26,SOME_TXN_NARRATION,01/09/26,NOT_A_NUMBER,0.00,000012345678,206191.81\n" +
                 // Row 3: Malformed date
-                "INVALID_DATE,UPI-HARSHIT GANGWAR-HARSHITGANGWAR02@YBL-BARB0VJMNRE-128849238164-CARDS,02/09/26,100.00,0.00,0000128849238164,206091.81\n" +
+                "INVALID_DATE,UPI-HARSHIT GANGWAR-SAMPLEUSER02@YBL-BARB0VJMNRE-128849238164-CARDS,02/09/26,100.00,0.00,0000128849238164,206091.81\n" +
                 // Row 4: Valid
-                "03/09/26,UPI-ARPIT KUMAR PARMAR-8871448182@YBL-BARB0VJMNRE-624652532327-RENT ETC,03/09/26,13833.00,0.00,0000624652532327,162858.81";
+                "03/09/26,UPI-ARPIT KUMAR PARMAR-9000000002@YBL-BARB0VJMNRE-624652532327-RENT ETC,03/09/26,13833.00,0.00,0000624652532327,162858.81";
 
         BufferedReader reader = new BufferedReader(new StringReader(csvData));
 

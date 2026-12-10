@@ -52,7 +52,7 @@ public class InstrumentCommands extends AbstractShellComponent {
     )
     public String addInstrument(
             @Option(longNames = "id", shortNames = 'i', description = "Unique short ID (e.g. hdfc-sal-acc)") String id,
-            @Option(longNames = "type", shortNames = 't', description = "Statement type (HDFC_ACC, HDFC_CC, SCAPIA_CC, ICICI_CC)") StatementType type,
+            @Option(longNames = "type", shortNames = 't', description = "Statement type (HDFC_ACC, HDFC_CC, SCAPIA_CC, ICICI_CC, BOB_ACC)") StatementType type,
             @Option(longNames = "description", shortNames = 'd', description = "Account or card description") String description,
             @Option(longNames = "masked-num", shortNames = 'm', description = "Masked number (optional, e.g. XXX1234)") String maskedNum
     ) {

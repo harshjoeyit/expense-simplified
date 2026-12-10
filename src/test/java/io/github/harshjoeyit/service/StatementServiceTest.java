@@ -1,5 +1,6 @@
 package io.github.harshjoeyit.service;
 
+import io.github.harshjoeyit.cli.command.StatementType;
 import io.github.harshjoeyit.core.dedup.DeduplicationResult;
 import io.github.harshjoeyit.core.dedup.TransactionDeduplicationEngine;
 import io.github.harshjoeyit.core.mapping.TransactionMapper;
@@ -8,6 +9,7 @@ import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.model.StatementReviewStatus;
 import io.github.harshjoeyit.core.model.TxnReviewStatus;
+import io.github.harshjoeyit.core.parse.bob.pdf.BobAccountStatementParser;
 import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcCreditCardStatementParser;
@@ -43,6 +45,8 @@ class StatementServiceTest {
     @Mock
     private IciciCreditCardStatementParser iciciCreditCardParser;
     @Mock
+    private BobAccountStatementParser bobAccountParser;
+    @Mock
     private TransactionMapper mapper;
     @Mock
     private StatementRepository statementRepository;
@@ -60,6 +64,7 @@ class StatementServiceTest {
                 hdfcCreditCardParser,
                 scapiaCreditCardParser,
                 iciciCreditCardParser,
+                bobAccountParser,
                 mapper,
                 statementRepository,
                 transactionRepository,
@@ -253,10 +258,50 @@ class StatementServiceTest {
                 .thenThrow(new PdfPasswordException("PDF file is password-protected", false));
 
         assertThatThrownBy(() -> statementService.importStatement(
-                pdfFile, FileType.PDF, io.github.harshjoeyit.cli.command.StatementType.ICICI_CC, "ICICI_RUBYX", null))
+                pdfFile, FileType.PDF, StatementType.ICICI_CC, "ICICI_RUBYX", null))
                 .isInstanceOf(PdfPasswordException.class);
 
         verifyNoInteractions(statementRepository);
         verifyNoInteractions(transactionRepository);
+    }
+
+    @Test
+    void importStatement_pdfForBobAcc_parsesWithPasswordAndSavesStatement(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File pdfFile = java.nio.file.Files.createFile(tempDir.resolve("bob.pdf")).toFile();
+        NormalizedTransaction parsed = NormalizedTransaction.builder().datetime(LocalDateTime.now()).amount(450.0).build();
+        when(bobAccountParser.parsePdf(pdfFile, "secret")).thenReturn(List.of(parsed));
+
+        DeduplicationResult newTxnResult = new DeduplicationResult(
+                List.of(parsed),
+                List.of(),
+                List.of(),
+                null
+        );
+        when(deduplicationEngine.deduplicate("BOB_SAVINGS", List.of(parsed))).thenReturn(newTxnResult);
+        when(mapper.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(statementRepository.saveStatement(any())).thenAnswer(invocation -> {
+            Statement s = invocation.getArgument(0);
+            return s.toBuilder().id(3L).build();
+        });
+
+        StatementImportResult result = statementService.importStatement(
+                pdfFile, FileType.PDF, StatementType.BOB_ACC, "BOB_SAVINGS", "secret");
+
+        assertThat(result.statement()).isNotNull();
+        assertThat(result.statement().fileType()).isEqualTo(FileType.PDF);
+        assertThat(result.statement().instrumentId()).isEqualTo("BOB_SAVINGS");
+        verify(bobAccountParser).parsePdf(pdfFile, "secret");
+        verify(statementRepository).saveStatement(any());
+        verify(transactionRepository).saveTransactions(List.of(parsed));
+    }
+
+    @Test
+    void importStatement_delimitedForBobAcc_throwsUnsupportedOperationException(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File csvFile = java.nio.file.Files.createFile(tempDir.resolve("bob.csv")).toFile();
+
+        assertThatThrownBy(() -> statementService.importStatement(
+                csvFile, FileType.DELIMITED, StatementType.BOB_ACC, "BOB_SAVINGS"))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("Delimited/CSV format is not supported");
     }
 }

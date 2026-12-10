@@ -5,7 +5,7 @@ It imports bank and credit card statements, removes duplicate entries, categoriz
 
 ## Features
 
-- **Statement Ingestion**: Imports bank and credit card statements (HDFC bank accounts, HDFC credit cards, Scapia credit cards, and ICICI credit card PDFs).
+- **Statement Ingestion**: Imports bank and credit card statements (HDFC bank accounts, HDFC credit cards, Scapia credit cards, ICICI credit card PDFs, and Bank of Baroda account PDFs).
 - **Deduplication**: Identifies and removes duplicate transactions across overlapping statements.
 - **Transaction Review**: Provides an interactive terminal interface (`expsim:>`) to categorize transactions, assign types, and add remarks.
 - **Rule-Based Mapping**: Auto-categorizes transactions using configurable rules in `mapping-rules.yml`.

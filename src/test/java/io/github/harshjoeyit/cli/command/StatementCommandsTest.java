@@ -1381,6 +1381,33 @@ class StatementCommandsTest {
     }
 
     @Test
+    @DisplayName("importStatement detects PDF magic bytes and routes BOB_ACC to FileType.PDF")
+    void parse_whenBobPdfFile_routesWithFileTypePdf(@TempDir Path tempDir) throws Exception {
+        File pdfFile = tempDir.resolve("bob.pdf").toFile();
+        Files.write(pdfFile.toPath(), "%PDF-1.4\n...".getBytes());
+        when(instrumentService.getStatementType("bob-acc")).thenReturn(Optional.of(StatementType.BOB_ACC));
+
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .datetime(LocalDateTime.of(2025, 7, 6, 22, 8, 10))
+                .amount(85.0)
+                .direction(TxnDirection.DEBIT)
+                .mode(TxnMode.UPI)
+                .counterparty("amazon@rapl")
+                .reviewStatus(TxnReviewStatus.PENDING)
+                .build();
+        Statement saved = Statement.builder().id(12L).fileType(FileType.PDF).instrumentId("bob-acc").build();
+        DeduplicationResult dedup = new DeduplicationResult(List.of(txn), List.of(), List.of(), null);
+        when(statementService.importStatement(pdfFile, FileType.PDF, StatementType.BOB_ACC, "bob-acc", null))
+                .thenReturn(new StatementImportResult(saved, dedup));
+
+        String output = commands.parse(pdfFile, "bob-acc");
+
+        verify(statementService).importStatement(pdfFile, FileType.PDF, StatementType.BOB_ACC, "bob-acc", null);
+        verify(enrichmentService).enrichStatementAsync(12L);
+        assertThat(output).contains("Parsed 1 transactions from bob.pdf (BOB_ACC).");
+    }
+
+    @Test
     @DisplayName("importStatement prompts and retries when PDF requires password and wrong password is entered first")
     void parse_whenPdfLocked_promptsAndRetriesUntilSuccess(@TempDir Path tempDir) throws Exception {
         File pdfFile = tempDir.resolve("locked.pdf").toFile();
