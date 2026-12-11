@@ -60,11 +60,17 @@ public class InstrumentCommands extends AbstractShellComponent {
         try {
             boolean interactive = isBlank(id) || type == null || isBlank(description);
 
-            String targetId = !isBlank(id)
-                    ? id
-                    : promptString("Instrument ID (e.g. hdfc-sal-acc):", null).orElse(null);
-            if (isBlank(targetId)) {
-                return "⚠ Instrument ID cannot be blank";
+            String targetId;
+            if (!isBlank(id)) {
+                targetId = id.trim();
+                if (instrumentService.findById(targetId).isPresent()) {
+                    return "⚠ Instrument already exists with ID: " + targetId;
+                }
+            } else {
+                targetId = promptUniqueInstrumentId();
+                if (isBlank(targetId)) {
+                    return "⚠ Instrument ID cannot be blank";
+                }
             }
 
             StatementType targetType = type != null
@@ -168,6 +174,28 @@ public class InstrumentCommands extends AbstractShellComponent {
             return String.format("✓ Deleted instrument: %s", targetId.trim());
         } catch (IllegalArgumentException | IllegalStateException e) {
             return "⚠ " + e.getMessage();
+        }
+    }
+
+    private String promptUniqueInstrumentId() {
+        Terminal terminal = safeGetTerminal();
+        while (true) {
+            String entered = promptString("Instrument ID (e.g. hdfc-salary-acc):", null).orElse(null);
+            if (isBlank(entered)) {
+                return null;
+            }
+            String trimmed = entered.trim();
+            if (instrumentService.findById(trimmed).isPresent()) {
+                if (terminal != null) {
+                    terminal.writer().println(String.format(
+                            "⚠ Instrument already exists with ID: %s. Please enter a different ID.", trimmed));
+                    terminal.flush();
+                } else {
+                    return trimmed;
+                }
+                continue;
+            }
+            return trimmed;
         }
     }
 

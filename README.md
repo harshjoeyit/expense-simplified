@@ -121,6 +121,9 @@ The interactive shell provides the following command groups:
 - `email-account-delete`: Deletes an email account.
 - `email-account-test`: Tests IMAP login for a configured email account.
 
+### Setup Commands
+- `setup`: Guided first-time setup to add bank accounts, cards, and optional friends.
+
 ### Settings Commands
 - `settings`: Displays application settings.
 - `setting-set`: Updates an application setting key and value.

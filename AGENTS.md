@@ -54,7 +54,7 @@ Flyway applies SQLite migrations automatically at application startup.
 ## Safety and Data Hygiene
 
 - **Keep private data untracked**: Leave personal configs (`instruments.yml`, `friends.yml`, `mapping-rules.yml`, `email-enrichment.yml`), databases (`*.db*`), logs (`*.log*`), exports (`/export/`, `/exports/`), and `docs/private/` out of version control. `pom.xml` excludes the four private YAML files from packaged resources, and `.gitignore` ignores them. Use the `*.example.yml` templates in `src/main/resources/` as references.
-- **Protect local databases**: Target the `dev` profile (`./expense-simplified-dev.db`) or a `target/*.db` test database instead of `~/.expense-simplified/expense-simplified.db`.
+- **Protect local databases**: Whenever asked to delete, clear, or modify "the database", always target only the `dev` profile database (`./expense-simplified-dev.db`, plus `-wal`/`-shm`) or a `target/*.db` test database — NEVER touch the production database (`~/.expense-simplified/expense-simplified.db`).
 - **SQLite concurrency**: Keep `hikari.maximum-pool-size: 1` with `journal_mode=WAL&foreign_keys=ON&busy_timeout=5000`.
 
 ## Skills and Workflows

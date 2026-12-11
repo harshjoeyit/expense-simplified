@@ -16,8 +16,11 @@ import io.github.harshjoeyit.core.model.TxnDirection;
 import io.github.harshjoeyit.core.model.TxnMode;
 import io.github.harshjoeyit.core.model.TxnType;
 import io.github.harshjoeyit.export.model.CsvExportResult;
+import io.github.harshjoeyit.cli.helper.OnboardingPromptHelper;
 import io.github.harshjoeyit.cli.helper.SplitPromptHelper;
 import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
+import io.github.harshjoeyit.core.model.Instrument;
+import io.github.harshjoeyit.enrichment.service.EmailAccountService;
 import io.github.harshjoeyit.enrichment.service.EnrichmentService;
 import io.github.harshjoeyit.export.model.ExportExclusionReason;
 import io.github.harshjoeyit.export.model.ExportPreflightResult;
@@ -103,6 +106,74 @@ class StatementCommandsTest {
                 .contains("Cross-Instrument Collision Detected!")
                 .contains("HDFC_SALARY")
                 .contains("Statement was not saved. Please verify the instrument.");
+    }
+
+    @Test
+    @DisplayName("import without -i when no instruments exist offers inline add and shows email tip")
+    void import_withoutInstrumentWhenNoneConfigured_addsInlineAndShowsEmailTip(@TempDir Path tempDir) throws Exception {
+        OnboardingPromptHelper onboardingHelper = org.mockito.Mockito.mock(OnboardingPromptHelper.class);
+        EmailAccountService emailAccountService = org.mockito.Mockito.mock(EmailAccountService.class);
+        StatementCommands cmd = new StatementCommands(
+                statementService, instrumentService, reviewService, csvExportService,
+                splitPromptHelper, promptHelper, enrichmentService, settingsService,
+                onboardingHelper, emailAccountService
+        );
+
+        File file = Files.createFile(tempDir.resolve("test.csv")).toFile();
+        Instrument added = Instrument.builder().id("hdfc-acc").statementType(StatementType.HDFC_ACC).description("HDFC").build();
+        when(instrumentService.getAllInstruments()).thenReturn(List.of());
+        when(onboardingHelper.promptYesNo(any(), eq(true), any(), any(), any())).thenReturn(true);
+        when(onboardingHelper.promptAndAddInstrument(any(), any(), any())).thenReturn(Optional.of(added));
+        when(instrumentService.getStatementType("hdfc-acc")).thenReturn(Optional.of(StatementType.HDFC_ACC));
+        when(emailAccountService.getAllAccounts()).thenReturn(List.of());
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.now())
+                .build();
+        when(statementService.importStatement(eq(file), eq(FileType.DELIMITED), eq(StatementType.HDFC_ACC), eq("hdfc-acc")))
+                .thenReturn(new StatementImportResult(
+                        Statement.builder().id(1L).build(),
+                        new DeduplicationResult(List.of(txn), List.of(), List.of(), null)
+                ));
+
+        String output = cmd.importStatement(file, null);
+
+        assertThat(output).contains("Tip: Run 'email-account-add'");
+    }
+
+    @Test
+    @DisplayName("import without -i when instruments exist prompts selector")
+    void import_withoutInstrumentWhenConfigured_promptsSelector(@TempDir Path tempDir) throws Exception {
+        OnboardingPromptHelper onboardingHelper = org.mockito.Mockito.mock(OnboardingPromptHelper.class);
+        EmailAccountService emailAccountService = org.mockito.Mockito.mock(EmailAccountService.class);
+        StatementCommands cmd = new StatementCommands(
+                statementService, instrumentService, reviewService, csvExportService,
+                splitPromptHelper, promptHelper, enrichmentService, settingsService,
+                onboardingHelper, emailAccountService
+        );
+
+        File file = Files.createFile(tempDir.resolve("test.csv")).toFile();
+        Instrument existing = Instrument.builder().id("hdfc-acc").statementType(StatementType.HDFC_ACC).description("HDFC").build();
+        when(instrumentService.getAllInstruments()).thenReturn(List.of(existing));
+        when(onboardingHelper.promptSelectInstrument(any(), any(), any(), any())).thenReturn(Optional.of("hdfc-acc"));
+        when(instrumentService.getStatementType("hdfc-acc")).thenReturn(Optional.of(StatementType.HDFC_ACC));
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L)
+                .amount(100.0)
+                .direction(TxnDirection.DEBIT)
+                .datetime(LocalDateTime.now())
+                .build();
+        when(statementService.importStatement(eq(file), eq(FileType.DELIMITED), eq(StatementType.HDFC_ACC), eq("hdfc-acc")))
+                .thenReturn(new StatementImportResult(
+                        Statement.builder().id(1L).build(),
+                        new DeduplicationResult(List.of(txn), List.of(), List.of(), null)
+                ));
+
+        cmd.importStatement(file, null);
+
+        verify(onboardingHelper).promptSelectInstrument(any(), any(), any(), any());
     }
 
     @Test

@@ -1,11 +1,17 @@
 package io.github.harshjoeyit.cli.command;
 
+import io.github.harshjoeyit.cli.helper.OnboardingPromptHelper;
 import io.github.harshjoeyit.core.exception.DuplicateFriendException;
 import io.github.harshjoeyit.split.model.Friend;
 import io.github.harshjoeyit.split.service.FriendService;
 import lombok.extern.slf4j.Slf4j;
+import org.jline.terminal.Terminal;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.shell.command.annotation.Command;
 import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.standard.AbstractShellComponent;
+import org.springframework.shell.style.TemplateExecutor;
 import org.springframework.shell.table.ArrayTableModel;
 import org.springframework.shell.table.BorderStyle;
 import org.springframework.shell.table.TableBuilder;
@@ -16,12 +22,19 @@ import java.util.Optional;
 
 @Slf4j
 @Command(group = "Friend Commands")
-public class FriendCommands {
+public class FriendCommands extends AbstractShellComponent {
 
     private final FriendService friendService;
+    private final OnboardingPromptHelper onboardingHelper;
 
     public FriendCommands(FriendService friendService) {
+        this(friendService, null);
+    }
+
+    @Autowired
+    public FriendCommands(FriendService friendService, OnboardingPromptHelper onboardingHelper) {
         this.friendService = friendService;
+        this.onboardingHelper = onboardingHelper;
     }
 
     @Command(
@@ -42,15 +55,47 @@ public class FriendCommands {
             description = "Add a new friend"
     )
     public String addFriend(
-            @Option(longNames = "name", shortNames = 'n', required = true, description = "Unique name of the friend") String name,
+            @Option(longNames = "name", shortNames = 'n', description = "Unique name of the friend") String name,
             @Option(longNames = "splitwise-id", shortNames = 's', description = "Splitwise user ID (optional)") Long splitwiseId
     ) {
+        if ((name == null || name.isBlank()) && onboardingHelper != null) {
+            return onboardingHelper.promptAndAddFriend(
+                            safeGetTerminal(), safeGetResourceLoader(), safeGetTemplateExecutor())
+                    .map(saved -> String.format("✓ Friend added: [%d] %s%s",
+                            saved.id(), saved.name(),
+                            saved.splitwiseId() != null ? " (Splitwise ID: " + saved.splitwiseId() + ")" : ""))
+                    .orElse("⚠ Friend not added");
+        }
         try {
             Friend saved = friendService.addFriend(name, splitwiseId);
             return String.format("✓ Friend added: [%d] %s%s",
                     saved.id(), saved.name(), saved.splitwiseId() != null ? " (Splitwise ID: " + saved.splitwiseId() + ")" : "");
         } catch (IllegalArgumentException | DuplicateFriendException e) {
             return "⚠ " + e.getMessage();
+        }
+    }
+
+    private Terminal safeGetTerminal() {
+        try {
+            return getTerminal();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private ResourceLoader safeGetResourceLoader() {
+        try {
+            return getResourceLoader();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private TemplateExecutor safeGetTemplateExecutor() {
+        try {
+            return getTemplateExecutor();
+        } catch (Exception e) {
+            return null;
         }
     }
 

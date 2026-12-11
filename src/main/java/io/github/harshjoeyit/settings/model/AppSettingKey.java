@@ -57,6 +57,12 @@ public enum AppSettingKey {
             "Enable email receipt enrichment during import and review (true/false)",
             "true",
             AppSettingKey::validateBoolean
+    ),
+    ONBOARDING_COMPLETED(
+            "onboarding_completed",
+            "Whether initial user onboarding setup has been completed (true/false)",
+            "false",
+            AppSettingKey::validateBoolean
     );
 
     private final String key;

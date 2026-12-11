@@ -26,11 +26,18 @@ public class SplitPromptHelper {
     private final SplitService splitService;
     private final FriendService friendService;
     private final TerminalPromptHelper promptHelper;
+    private final OnboardingPromptHelper onboardingHelper;
 
-    public SplitPromptHelper(SplitService splitService, FriendService friendService, TerminalPromptHelper promptHelper) {
+    public SplitPromptHelper(
+            SplitService splitService,
+            FriendService friendService,
+            TerminalPromptHelper promptHelper,
+            OnboardingPromptHelper onboardingHelper
+    ) {
         this.splitService = splitService;
         this.friendService = friendService;
         this.promptHelper = promptHelper;
+        this.onboardingHelper = onboardingHelper;
     }
 
     public boolean promptSplit(
@@ -47,6 +54,17 @@ public class SplitPromptHelper {
         }
 
         List<Friend> friends = friendService.getAllFriends();
+
+        if (friends.isEmpty()
+                && onboardingHelper != null
+                && onboardingHelper.promptYesNo(
+                        "No friends configured. Add a friend now?", true,
+                        terminal, resourceLoader, templateExecutor)
+        ) {
+            onboardingHelper.promptAndAddFriend(terminal, resourceLoader, templateExecutor);
+            friends = friendService.getAllFriends();
+        }
+
         if (friends.isEmpty()) {
             writer.println("⚠ No friends configured. Add friends using 'friend-add' command");
             terminal.flush();

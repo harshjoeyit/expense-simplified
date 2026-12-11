@@ -133,4 +133,14 @@ class AppSettingKeyTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("'true' or 'false'");
     }
+
+    @Test
+    void validateOnboardingCompleted_validBooleansPassAndInvalidThrow() {
+        AppSettingKey.ONBOARDING_COMPLETED.validate("true");
+        AppSettingKey.ONBOARDING_COMPLETED.validate("false");
+
+        assertThatThrownBy(() -> AppSettingKey.ONBOARDING_COMPLETED.validate("invalid"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'true' or 'false'");
+    }
 }

@@ -15,10 +15,12 @@ import io.github.harshjoeyit.core.model.TxnType;
 import io.github.harshjoeyit.enrichment.model.EnrichmentStatus;
 import io.github.harshjoeyit.enrichment.model.TransactionItem;
 import io.github.harshjoeyit.enrichment.parser.EmailParserUtils;
+import io.github.harshjoeyit.enrichment.service.EmailAccountService;
 import io.github.harshjoeyit.enrichment.service.EnrichmentService;
 import io.github.harshjoeyit.export.model.CsvExportInput;
 import io.github.harshjoeyit.export.model.CsvExportResult;
 import io.github.harshjoeyit.export.model.ExportExclusionReason;
+import io.github.harshjoeyit.cli.helper.OnboardingPromptHelper;
 import io.github.harshjoeyit.cli.helper.SplitPromptHelper;
 import io.github.harshjoeyit.cli.helper.TerminalPromptHelper;
 import io.github.harshjoeyit.export.model.ExportPreflightResult;
@@ -34,6 +36,7 @@ import org.jline.keymap.BindingReader;
 import org.jline.keymap.KeyMap;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.jline.utils.InfoCmp;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.shell.command.annotation.Command;
@@ -68,6 +71,8 @@ public class StatementCommands extends AbstractShellComponent {
     private final TerminalPromptHelper promptHelper;
     private final EnrichmentService enrichmentService;
     private final SettingsService settingsService;
+    private final OnboardingPromptHelper onboardingHelper;
+    private final EmailAccountService emailAccountService;
 
     public StatementCommands(
             StatementService statementService,
@@ -78,6 +83,22 @@ public class StatementCommands extends AbstractShellComponent {
             TerminalPromptHelper promptHelper,
             EnrichmentService enrichmentService,
             SettingsService settingsService) {
+        this(statementService, instrumentService, reviewService, csvExportService,
+                splitPromptHelper, promptHelper, enrichmentService, settingsService, null, null);
+    }
+
+    @Autowired
+    public StatementCommands(
+            StatementService statementService,
+            InstrumentService instrumentService,
+            ReviewService reviewService,
+            CsvExportService csvExportService,
+            SplitPromptHelper splitPromptHelper,
+            TerminalPromptHelper promptHelper,
+            EnrichmentService enrichmentService,
+            SettingsService settingsService,
+            OnboardingPromptHelper onboardingHelper,
+            EmailAccountService emailAccountService) {
         this.statementService = statementService;
         this.instrumentService = instrumentService;
         this.reviewService = reviewService;
@@ -86,6 +107,8 @@ public class StatementCommands extends AbstractShellComponent {
         this.promptHelper = promptHelper;
         this.enrichmentService = enrichmentService;
         this.settingsService = settingsService;
+        this.onboardingHelper = onboardingHelper;
+        this.emailAccountService = emailAccountService;
     }
 
     @Command(
@@ -111,31 +134,39 @@ public class StatementCommands extends AbstractShellComponent {
     )
     public String importStatement(
             @Option(longNames = "file", shortNames = 'f', required = true, description = "Absolute path to statement file: /Users/tminus1/Downloads/statement.csv") File file,
-            @Option(longNames = "instrument", shortNames = 'i', required = true, description = "Instrument: Banks account, credit card identifier") String instrumentId
+            @Option(longNames = "instrument", shortNames = 'i', description = "Instrument: Banks account, credit card identifier") String instrumentId
     ) {
         // Validate if file exists
         if (!file.exists() || !file.isFile()) {
             return "Error: File not found: " + file.getAbsolutePath();
         }
 
+        String resolvedInstrumentId = resolveInstrumentId(instrumentId);
+        if (resolvedInstrumentId == null || resolvedInstrumentId.isBlank()) {
+            if (instrumentService.getAllInstruments().isEmpty()) {
+                return "Error: No instruments configured yet. Run 'setup' or 'instrument-add' to add your bank account or credit card first.";
+            }
+            return "Error: Instrument is required.";
+        }
+
         // Determine file type
         FileType fileType = isPdf(file) ? FileType.PDF : FileType.DELIMITED;
 
         // Determine file statementType
-        Optional<StatementType> statementType = instrumentService.getStatementType(instrumentId);
+        Optional<StatementType> statementType = instrumentService.getStatementType(resolvedInstrumentId);
         if (statementType.isEmpty()) {
             if (instrumentService.getAllInstruments().isEmpty()) {
-                return "Error: No instruments configured yet. Run 'instrument-add' to add your bank account or credit card first.";
+                return "Error: No instruments configured yet. Run 'setup' or 'instrument-add' to add your bank account or credit card first.";
             }
             return String.format(
                     "Error: Unknown instrument '%s'. Run 'instruments' to view configured IDs or 'instrument-add' to add one.",
-                    instrumentId);
+                    resolvedInstrumentId);
         }
         log.info("Using statement type: {}, fileType: {}", statementType, fileType);
 
         try {
             StatementImportResult statementImportResult = importWithPasswordPrompt(
-                    file, fileType, statementType.get(), instrumentId);
+                    file, fileType, statementType.get(), resolvedInstrumentId);
             if (statementImportResult == null) {
                 return "Import cancelled. Password is required to unlock " + file.getName();
             }
@@ -192,6 +223,10 @@ public class StatementCommands extends AbstractShellComponent {
                 enrichmentService.enrichStatementAsync(statementImportResult.statement().id());
             }
 
+            if (emailAccountService != null && emailAccountService.getAllAccounts().isEmpty()) {
+                sb.append("\n💡 Tip: Run 'email-account-add' to auto-fetch Swiggy/Amazon/Flipkart item details.\n");
+            }
+
             return sb.toString();
         } catch (PdfPasswordException e) {
             log.warn("PDF password attempts exhausted for {}: {}", file.getName(), e.getMessage());
@@ -204,6 +239,29 @@ public class StatementCommands extends AbstractShellComponent {
 
     public String parse(File file, String instrumentId) {
         return importStatement(file, instrumentId);
+    }
+
+    private String resolveInstrumentId(String instrumentId) {
+        if (instrumentId != null && !instrumentId.isBlank()) {
+            return instrumentId.trim();
+        }
+        if (onboardingHelper == null) {
+            return null;
+        }
+        Terminal terminal = safeGetTerminal();
+        ResourceLoader resourceLoader = safeGetResourceLoader();
+        TemplateExecutor templateExecutor = safeGetTemplateExecutor();
+        if (instrumentService.getAllInstruments().isEmpty()) {
+            if (onboardingHelper.promptYesNo(
+                    "No instruments configured yet. Add one now?", true, terminal, resourceLoader, templateExecutor)) {
+                return onboardingHelper.promptAndAddInstrument(terminal, resourceLoader, templateExecutor)
+                        .map(Instrument::id)
+                        .orElse(null);
+            }
+            return null;
+        }
+        return onboardingHelper.promptSelectInstrument(
+                "Select instrument:", terminal, resourceLoader, templateExecutor).orElse(null);
     }
 
     @Command(

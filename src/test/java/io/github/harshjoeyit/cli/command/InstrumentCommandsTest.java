@@ -100,7 +100,7 @@ class InstrumentCommandsTest {
 
     @Test
     void addInstrument_withoutFlags_promptsInteractivelyIncludingStatementTypeDropdown() {
-        when(promptHelper.promptString(eq("Instrument ID (e.g. hdfc-sal-acc):"), isNull(), any(), any(), any()))
+        when(promptHelper.promptString(eq("Instrument ID (e.g. hdfc-salary-acc):"), isNull(), any(), any(), any()))
                 .thenReturn(Optional.of("scapia-cc"));
         when(promptHelper.promptSelectSingleItem(eq("Select statement type:"), anyList(), anyInt(), any(), any(), any()))
                 .thenReturn(Optional.of(StatementType.SCAPIA_CC));
@@ -121,6 +121,27 @@ class InstrumentCommandsTest {
         String result = instrumentCommands.addInstrument(null, null, null, null);
 
         assertThat(result).contains("Instrument added", "scapia-cc", "SCAPIA_CC");
+    }
+
+    @Test
+    void addInstrument_whenIdAlreadyExistsInteractively_promptsAgainForDifferentId() {
+        when(promptHelper.promptString(eq("Instrument ID (e.g. hdfc-salary-acc):"), isNull(), any(), any(), any()))
+                .thenReturn(Optional.of("hdfc1"), Optional.of("hdfc2"));
+        when(instrumentService.findById("hdfc1")).thenReturn(Optional.of(
+                Instrument.builder().id("hdfc1").statementType(StatementType.HDFC_ACC).description("Old").build()));
+        when(instrumentService.findById("hdfc2")).thenReturn(Optional.empty());
+        when(promptHelper.promptSelectSingleItem(eq("Select statement type:"), anyList(), anyInt(), any(), any(), any()))
+                .thenReturn(Optional.of(StatementType.HDFC_ACC));
+        when(promptHelper.promptString(eq("Description:"), isNull(), any(), any(), any()))
+                .thenReturn(Optional.of("HDFC 2"));
+        when(promptHelper.promptString(eq("Masked number (optional, e.g. XXX1234):"), isNull(), any(), any(), any()))
+                .thenReturn(Optional.empty());
+        when(instrumentService.addInstrument("hdfc2", StatementType.HDFC_ACC, "HDFC 2", null))
+                .thenReturn(Instrument.builder().id("hdfc2").statementType(StatementType.HDFC_ACC).description("HDFC 2").build());
+
+        String result = instrumentCommands.addInstrument(null, null, null, null);
+
+        assertThat(result).contains("Instrument added", "hdfc2");
     }
 
     @Test
