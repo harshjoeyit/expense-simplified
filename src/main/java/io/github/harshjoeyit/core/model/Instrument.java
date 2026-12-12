@@ -10,7 +10,7 @@ import lombok.Builder;
 public record Instrument (
         String id,
         String description,
-        String maskedNum,
+        String lastFourDigits,
         StatementType statementType,
         String userId
 ) {}

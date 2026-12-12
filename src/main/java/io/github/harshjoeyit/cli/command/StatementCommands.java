@@ -618,20 +618,29 @@ public class StatementCommands extends AbstractShellComponent {
             return statementService.importStatement(file, fileType, statementType, instrumentId);
         }
 
-        String password = null;
-        int attempts = 0;
-        while (true) {
-            try {
-                return statementService.importStatement(file, FileType.PDF, statementType, instrumentId, password);
-            } catch (PdfPasswordException e) {
+        try {
+            return statementService.importStatement(file, FileType.PDF, statementType, instrumentId, null);
+        } catch (PdfPasswordException initialException) {
+            List<String> autoCandidates = statementService.resolvePdfPasswordCandidates(statementType, instrumentId);
+            for (String candidate : autoCandidates) {
+                try {
+                    return statementService.importStatement(file, FileType.PDF, statementType, instrumentId, candidate);
+                } catch (PdfPasswordException ignored) {
+                }
+            }
+
+            String password = null;
+            int attempts = 0;
+            boolean incorrect = initialException.isIncorrectPassword();
+            while (true) {
                 if (attempts >= MAX_PDF_PASSWORD_ATTEMPTS) {
                     throw new PdfPasswordException(
                             "Incorrect PDF password after " + MAX_PDF_PASSWORD_ATTEMPTS + " attempts for " + file.getName(),
                             true,
-                            e
+                            initialException
                     );
                 }
-                String promptTitle = e.isIncorrectPassword()
+                String promptTitle = incorrect
                         ? "Incorrect password. Enter PDF password (leave blank to cancel):"
                         : "PDF is password-protected. Enter PDF password (leave blank to cancel):";
                 Optional<String> entered = promptPassword(promptTitle);
@@ -640,6 +649,11 @@ public class StatementCommands extends AbstractShellComponent {
                 }
                 password = entered.get();
                 attempts++;
+                try {
+                    return statementService.importStatement(file, FileType.PDF, statementType, instrumentId, password);
+                } catch (PdfPasswordException e) {
+                    incorrect = e.isIncorrectPassword();
+                }
             }
         }
     }

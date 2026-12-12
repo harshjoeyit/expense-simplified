@@ -65,7 +65,7 @@ class InstrumentCommandsTest {
                         .id("hdfc-sal-acc")
                         .statementType(StatementType.HDFC_ACC)
                         .description("HDFC Salary")
-                        .maskedNum("XXX1234")
+                        .lastFourDigits("1234")
                         .build(),
                 Instrument.builder()
                         .id("scapia-cc")
@@ -77,7 +77,7 @@ class InstrumentCommandsTest {
         String result = instrumentCommands.listInstruments();
 
         assertThat(result)
-                .contains("hdfc-sal-acc", "HDFC_ACC", "HDFC Salary", "XXX1234")
+                .contains("hdfc-sal-acc", "HDFC_ACC", "HDFC Salary", "XXXX-XXXX-1234")
                 .contains("scapia-cc", "SCAPIA_CC", "Scapia Card", "-");
     }
 
@@ -87,12 +87,12 @@ class InstrumentCommandsTest {
                 .id("hdfc-sal-acc")
                 .statementType(StatementType.HDFC_ACC)
                 .description("HDFC Salary")
-                .maskedNum("XXX1234")
+                .lastFourDigits("1234")
                 .build();
-        when(instrumentService.addInstrument("hdfc-sal-acc", StatementType.HDFC_ACC, "HDFC Salary", "XXX1234"))
+        when(instrumentService.addInstrument("hdfc-sal-acc", StatementType.HDFC_ACC, "HDFC Salary", "1234"))
                 .thenReturn(saved);
 
-        String result = instrumentCommands.addInstrument("hdfc-sal-acc", StatementType.HDFC_ACC, "HDFC Salary", "XXX1234");
+        String result = instrumentCommands.addInstrument("hdfc-sal-acc", StatementType.HDFC_ACC, "HDFC Salary", "1234");
 
         assertThat(result).contains("Instrument added", "hdfc-sal-acc", "HDFC_ACC");
         verifyNoInteractions(promptHelper);
@@ -106,16 +106,16 @@ class InstrumentCommandsTest {
                 .thenReturn(Optional.of(StatementType.SCAPIA_CC));
         when(promptHelper.promptString(eq("Description:"), isNull(), any(), any(), any()))
                 .thenReturn(Optional.of("Scapia Federal Card"));
-        when(promptHelper.promptString(eq("Masked number (optional, e.g. XXX1234):"), isNull(), any(), any(), any()))
-                .thenReturn(Optional.of("XXX8118"));
+        when(promptHelper.promptString(eq("Last 4 digits (optional, e.g. 1234 — helps identify your card/account and unlock some PDFs):"), isNull(), any(), any(), any()))
+                .thenReturn(Optional.of("8118"));
 
         Instrument saved = Instrument.builder()
                 .id("scapia-cc")
                 .statementType(StatementType.SCAPIA_CC)
                 .description("Scapia Federal Card")
-                .maskedNum("XXX8118")
+                .lastFourDigits("8118")
                 .build();
-        when(instrumentService.addInstrument("scapia-cc", StatementType.SCAPIA_CC, "Scapia Federal Card", "XXX8118"))
+        when(instrumentService.addInstrument("scapia-cc", StatementType.SCAPIA_CC, "Scapia Federal Card", "8118"))
                 .thenReturn(saved);
 
         String result = instrumentCommands.addInstrument(null, null, null, null);
@@ -134,7 +134,7 @@ class InstrumentCommandsTest {
                 .thenReturn(Optional.of(StatementType.HDFC_ACC));
         when(promptHelper.promptString(eq("Description:"), isNull(), any(), any(), any()))
                 .thenReturn(Optional.of("HDFC 2"));
-        when(promptHelper.promptString(eq("Masked number (optional, e.g. XXX1234):"), isNull(), any(), any(), any()))
+        when(promptHelper.promptString(eq("Last 4 digits (optional, e.g. 1234 — helps identify your card/account and unlock some PDFs):"), isNull(), any(), any(), any()))
                 .thenReturn(Optional.empty());
         when(instrumentService.addInstrument("hdfc2", StatementType.HDFC_ACC, "HDFC 2", null))
                 .thenReturn(Instrument.builder().id("hdfc2").statementType(StatementType.HDFC_ACC).description("HDFC 2").build());
@@ -160,12 +160,12 @@ class InstrumentCommandsTest {
                 .id("hdfc-acc")
                 .statementType(StatementType.HDFC_ACC)
                 .description("Updated Salary")
-                .maskedNum("XXX9999")
+                .lastFourDigits("9999")
                 .build();
-        when(instrumentService.updateInstrument("hdfc-acc", null, "Updated Salary", "XXX9999"))
+        when(instrumentService.updateInstrument("hdfc-acc", null, "Updated Salary", "9999"))
                 .thenReturn(updated);
 
-        String result = instrumentCommands.updateInstrument("hdfc-acc", null, "Updated Salary", "XXX9999");
+        String result = instrumentCommands.updateInstrument("hdfc-acc", null, "Updated Salary", "9999");
 
         assertThat(result).contains("Instrument updated", "hdfc-acc", "Updated Salary");
     }

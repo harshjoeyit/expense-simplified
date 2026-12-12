@@ -26,7 +26,7 @@ public class JdbcInstrumentRepository implements InstrumentRepository {
         return Instrument.builder()
                 .id(rs.getString("id"))
                 .description(rs.getString("description"))
-                .maskedNum(rs.getString("masked_num"))
+                .lastFourDigits(rs.getString("last_four_digits"))
                 .statementType(statementType)
                 .userId(rs.getString("user_id"))
                 .build();
@@ -75,14 +75,14 @@ public class JdbcInstrumentRepository implements InstrumentRepository {
         }
 
         String sql = """
-                INSERT INTO instruments (id, description, masked_num, statement_type, user_id, created_at, updated_at)
-                VALUES (:id, :description, :maskedNum, :statementType, :userId, :createdAt, :updatedAt)
+                INSERT INTO instruments (id, description, last_four_digits, statement_type, user_id, created_at, updated_at)
+                VALUES (:id, :description, :lastFourDigits, :statementType, :userId, :createdAt, :updatedAt)
                 ON CONFLICT(id) DO UPDATE SET
-                    description    = excluded.description,
-                    masked_num     = excluded.masked_num,
-                    statement_type = excluded.statement_type,
-                    user_id        = excluded.user_id,
-                    updated_at     = excluded.updated_at
+                    description      = excluded.description,
+                    last_four_digits = excluded.last_four_digits,
+                    statement_type   = excluded.statement_type,
+                    user_id          = excluded.user_id,
+                    updated_at       = excluded.updated_at
                 """;
 
         String now = LocalDateTime.now().toString();
@@ -90,7 +90,7 @@ public class JdbcInstrumentRepository implements InstrumentRepository {
         jdbcClient.sql(sql)
                 .param("id", instrument.id())
                 .param("description", instrument.description())
-                .param("maskedNum", instrument.maskedNum())
+                .param("lastFourDigits", instrument.lastFourDigits())
                 .param("statementType", instrument.statementType() != null ? instrument.statementType().name() : null)
                 .param("userId", instrument.userId())
                 .param("createdAt", now)

@@ -47,11 +47,13 @@ class StartupBannerRunnerTest {
     @Test
     void printBanner_whenOnboardedFlagSet_omitsSetupHint() {
         settingsService.setSetting(AppSettingKey.ONBOARDING_COMPLETED, "true");
+        settingsService.setSetting(AppSettingKey.USER_NAME, "Harshit Gangwar");
 
         runner.printBanner();
 
         assertThat(out.toString())
                 .contains("expense-simplified")
+                .contains("Welcome back, Harshit!")
                 .contains("💡 Tip:")
                 .doesNotContain("Run 'setup'");
     }

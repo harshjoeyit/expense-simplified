@@ -99,7 +99,7 @@ The interactive shell provides the following command groups:
 ### Instrument Commands
 - `instruments`: Lists all configured instruments.
 - `instrument-add`: Adds a new bank account or credit card instrument.
-- `instrument-update`: Updates an instrument's description, masked number, or unused statement type.
+- `instrument-update`: Updates an instrument's description, last 4 digits, or unused statement type.
 - `instrument-delete`: Removes an unused instrument.
 
 ### Mapping Rule Commands

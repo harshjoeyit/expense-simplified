@@ -177,6 +177,31 @@ class StatementCommandsTest {
     }
 
     @Test
+    @DisplayName("import of locked HDFC_CC PDF auto-unlocks using resolved candidates without prompting")
+    void import_lockedHdfcCcPdf_autoUnlocksWithoutPrompt(@TempDir Path tempDir) throws Exception {
+        File file = Files.writeString(tempDir.resolve("hdfc-cc.pdf"), "%PDF-1.4\n").toFile();
+        when(instrumentService.getStatementType("hdfc-cc")).thenReturn(Optional.of(StatementType.HDFC_CC));
+        when(statementService.resolvePdfPasswordCandidates(StatementType.HDFC_CC, "hdfc-cc"))
+                .thenReturn(List.of("HARS1508"));
+
+        NormalizedTransaction txn = NormalizedTransaction.builder()
+                .id(10L).amount(100.0).direction(TxnDirection.DEBIT).datetime(LocalDateTime.now()).build();
+
+        when(statementService.importStatement(file, FileType.PDF, StatementType.HDFC_CC, "hdfc-cc", null))
+                .thenThrow(new PdfPasswordException("Encrypted", false));
+        when(statementService.importStatement(file, FileType.PDF, StatementType.HDFC_CC, "hdfc-cc", "HARS1508"))
+                .thenReturn(new StatementImportResult(
+                        Statement.builder().id(1L).build(),
+                        new DeduplicationResult(List.of(txn), List.of(), List.of(), null)
+                ));
+
+        String output = commands.importStatement(file, "hdfc-cc");
+
+        assertThat(output).contains("Parsed 1 transactions from hdfc-cc.pdf (HDFC_CC).");
+        verify(promptHelper, org.mockito.Mockito.never()).promptPassword(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("100% duplicate statement displays overlap table and does not save")
     void parse_when100PercentDuplicate_returnsDuplicateWarningAndOverlapTable(@TempDir Path tempDir) throws Exception {
         File file = Files.createFile(tempDir.resolve("test.csv")).toFile();

@@ -36,9 +36,15 @@ public class SetupCommands extends AbstractShellComponent {
         TemplateExecutor templateExecutor = safeGetTemplateExecutor();
 
         printLine(terminal, "");
-        printLine(terminal, "Welcome to expense-simplified! Let's get you set up in two quick steps.");
+        printLine(terminal, "Welcome to expense-simplified! Let's get you set up in three quick steps.");
         printLine(terminal, "");
-        printLine(terminal, "Step 1: Bank Accounts & Cards (Instruments)");
+        printLine(terminal, "Step 1: Your Profile");
+        if (!onboardingHelper.promptAndSaveUserProfile(terminal, resourceLoader, templateExecutor)) {
+            return "⚠ Setup incomplete: your name is required to continue. Run 'setup'.";
+        }
+
+        printLine(terminal, "");
+        printLine(terminal, "Step 2: Bank Accounts & Cards (Instruments)");
         printLine(terminal, "An instrument is a bank account or credit card whose statements you want to track.");
 
         boolean addMoreInstruments = true;
@@ -52,7 +58,7 @@ public class SetupCommands extends AbstractShellComponent {
         }
 
         printLine(terminal, "");
-        printLine(terminal, "Step 2: Friends (Optional)");
+        printLine(terminal, "Step 3: Friends (Optional)");
         printLine(terminal, "Add friends if you split bills or shared expenses with anyone.");
 
         boolean addFriends = onboardingHelper.promptYesNo(
@@ -66,9 +72,13 @@ public class SetupCommands extends AbstractShellComponent {
 
         onboardingHelper.markOnboarded();
         return """
+
                 ✓ Setup complete!
+
                 You are ready! Import your first statement with: import -f <file>
-                💡 Tip: During 'review', press [r] on any transaction to save a rule for future imports.""";
+
+                💡 Tip: During 'review', press [r] on any transaction to save a rule for future imports.
+                """;
     }
 
     private static void printLine(Terminal terminal, String text) {

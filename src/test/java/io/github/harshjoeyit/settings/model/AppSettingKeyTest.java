@@ -143,4 +143,32 @@ class AppSettingKeyTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("'true' or 'false'");
     }
+
+    @Test
+    void validateUserName_validAndInvalidCases() {
+        AppSettingKey.USER_NAME.validate("Harshit Gangwar");
+        AppSettingKey.USER_NAME.validate("A. K. Sharma");
+
+        assertThatThrownBy(() -> AppSettingKey.USER_NAME.validate("12345"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at least 2 letters");
+
+        assertThatThrownBy(() -> AppSettingKey.USER_NAME.validate("a"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at least 2 letters");
+    }
+
+    @Test
+    void validateUserDob_validAndInvalidCases() {
+        AppSettingKey.USER_DOB.validate("15-08-1995");
+        AppSettingKey.USER_DOB.validate("1995-08-15");
+
+        assertThatThrownBy(() -> AppSettingKey.USER_DOB.validate("31-02-1995"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("DD-MM-YYYY");
+
+        assertThatThrownBy(() -> AppSettingKey.USER_DOB.validate("01-01-2099"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("future");
+    }
 }

@@ -31,13 +31,13 @@ class InstrumentServiceTest {
     @Test
     void addInstrument_savesNewInstrumentAndTrimsFields() {
         Instrument saved = instrumentService.addInstrument(
-                " hdfc-sal-acc ", StatementType.HDFC_ACC, " HDFC Salary Account ", " XXX1234 "
+                " hdfc-sal-acc ", StatementType.HDFC_ACC, " HDFC Salary Account ", " 1234 "
         );
 
         assertThat(saved.id()).isEqualTo("hdfc-sal-acc");
         assertThat(saved.statementType()).isEqualTo(StatementType.HDFC_ACC);
         assertThat(saved.description()).isEqualTo("HDFC Salary Account");
-        assertThat(saved.maskedNum()).isEqualTo("XXX1234");
+        assertThat(saved.lastFourDigits()).isEqualTo("1234");
         assertThat(instrumentRepository.findById("hdfc-sal-acc")).isPresent();
     }
 
@@ -66,6 +66,28 @@ class InstrumentServiceTest {
     }
 
     @Test
+    void addInstrument_andUpdateInstrument_rejectInvalidLastFourDigits() {
+        assertThatThrownBy(() -> instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "HDFC", "sdsd"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("4 digits");
+
+        assertThatThrownBy(() -> instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "HDFC", "12"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("4 digits");
+
+        assertThatThrownBy(() -> instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "HDFC", "XXX1234"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("last 4 digits only");
+
+        Instrument saved = instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "HDFC", "1234");
+        assertThat(saved.lastFourDigits()).isEqualTo("1234");
+
+        assertThatThrownBy(() -> instrumentService.updateInstrument("hdfc-acc", null, null, "gibberish"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("4 digits");
+    }
+
+    @Test
     void getAllInstruments_returnsSortedList() {
         instrumentService.addInstrument("scapia-cc", StatementType.SCAPIA_CC, "Scapia Card", null);
         instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "HDFC Account", null);
@@ -75,35 +97,35 @@ class InstrumentServiceTest {
     }
 
     @Test
-    void updateInstrument_updatesDescriptionMaskedNumAndTypeWhenNoStatementsExist() {
-        instrumentService.addInstrument("scapia-cc", StatementType.HDFC_CC, "Old Desc", "XXX1111");
+    void updateInstrument_updatesDescriptionLastFourDigitsAndTypeWhenNoStatementsExist() {
+        instrumentService.addInstrument("scapia-cc", StatementType.HDFC_CC, "Old Desc", "1111");
 
         Instrument updated = instrumentService.updateInstrument(
-                "scapia-cc", StatementType.SCAPIA_CC, "Scapia Federal Card", "XXX8118"
+                "scapia-cc", StatementType.SCAPIA_CC, "Scapia Federal Card", "8118"
         );
 
         assertThat(updated.id()).isEqualTo("scapia-cc");
         assertThat(updated.statementType()).isEqualTo(StatementType.SCAPIA_CC);
         assertThat(updated.description()).isEqualTo("Scapia Federal Card");
-        assertThat(updated.maskedNum()).isEqualTo("XXX8118");
+        assertThat(updated.lastFourDigits()).isEqualTo("8118");
     }
 
     @Test
     void updateInstrument_allowsMetadataEditButBlocksStatementTypeChangeWhenStatementsExist() {
-        instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "Old Desc", "XXX1234");
+        instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "Old Desc", "1234");
         statementRepository.saveStatement(Statement.builder()
                 .id(1L).fileType(FileType.DELIMITED).filePath("/tmp/a.csv").instrumentId("hdfc-acc").build());
 
         // Same statement type + metadata update succeeds
         Instrument metadataUpdated = instrumentService.updateInstrument(
-                "hdfc-acc", StatementType.HDFC_ACC, "New Salary Desc", "XXX9999"
+                "hdfc-acc", StatementType.HDFC_ACC, "New Salary Desc", "9999"
         );
         assertThat(metadataUpdated.description()).isEqualTo("New Salary Desc");
-        assertThat(metadataUpdated.maskedNum()).isEqualTo("XXX9999");
+        assertThat(metadataUpdated.lastFourDigits()).isEqualTo("9999");
 
         // Changing statement type fails
         assertThatThrownBy(() -> instrumentService.updateInstrument(
-                "hdfc-acc", StatementType.HDFC_CC, "New Salary Desc", "XXX9999"
+                "hdfc-acc", StatementType.HDFC_CC, "New Salary Desc", "9999"
         ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("statement");

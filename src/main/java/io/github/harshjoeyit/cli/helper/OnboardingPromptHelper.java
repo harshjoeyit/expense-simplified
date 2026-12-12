@@ -51,6 +51,13 @@ public class OnboardingPromptHelper {
         settingsService.setSetting(AppSettingKey.ONBOARDING_COMPLETED, "true");
     }
 
+    public Optional<String> getUserFirstName() {
+        return settingsService.getSetting(AppSettingKey.USER_NAME)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(s -> s.split("\\s+")[0]);
+    }
+
     public boolean promptYesNo(
             String title,
             boolean defaultYes,
@@ -93,18 +100,84 @@ public class OnboardingPromptHelper {
             return Optional.empty();
         }
 
-        String maskedNum = promptHelper.promptString("Masked number (optional, e.g. XXX1234):", null,
-                terminal, resourceLoader, templateExecutor).orElse(null);
+        String lastFourDigits = promptValidLastFourDigits(terminal, resourceLoader, templateExecutor);
 
         try {
-            Instrument saved = instrumentService.addInstrument(id, type, description, maskedNum);
+            Instrument saved = instrumentService.addInstrument(id, type, description, lastFourDigits);
             printMessage(terminal, String.format("✓ Instrument added: [%s] %s (%s)%s",
                     saved.id(), saved.description(), saved.statementType(),
-                    saved.maskedNum() != null ? " - " + saved.maskedNum() : ""));
+                    saved.lastFourDigits() != null ? " - " + saved.lastFourDigits() : ""));
             return Optional.of(saved);
         } catch (IllegalArgumentException | DuplicateInstrumentException e) {
             printMessage(terminal, "⚠ " + e.getMessage());
             return Optional.empty();
+        }
+    }
+
+    public boolean promptAndSaveUserProfile(
+            Terminal terminal,
+            ResourceLoader resourceLoader,
+            TemplateExecutor templateExecutor
+    ) {
+        printMessage(terminal, "Why we ask: Your name personalizes the app and unlocks bank PDFs. All data stays local.");
+        String validName = null;
+        while (validName == null) {
+            String entered = promptHelper.promptString(
+                    "Full name (as printed on your bank statement, e.g. Arun Kumar Sharma):", null,
+                    terminal, resourceLoader, templateExecutor).orElse(null);
+            if (isBlank(entered)) {
+                printMessage(terminal, "⚠ Name cannot be blank");
+                return false;
+            }
+            try {
+                AppSettingKey.USER_NAME.validate(entered);
+                validName = entered.trim();
+                String firstWordLetters = validName.split("\\s+")[0].replaceAll("[^a-zA-Z]", "");
+                if (firstWordLetters.length() == 1) {
+                    printMessage(terminal, "ℹ Note: PDF unlocking uses the first 4 letters of your name. Use your full name as printed on your bank statement if possible.");
+                }
+            } catch (IllegalArgumentException e) {
+                printMessage(terminal, "⚠ " + e.getMessage());
+            }
+        }
+        settingsService.setSetting(AppSettingKey.USER_NAME, validName);
+
+        printMessage(terminal, "Why we ask: Date of birth is stored locally only to auto-unlock password-protected PDFs (press Enter to skip).");
+        while (true) {
+            String dobEntered = promptHelper.promptString(
+                    "Date of birth (DD-MM-YYYY, optional):", null,
+                    terminal, resourceLoader, templateExecutor).orElse(null);
+            if (isBlank(dobEntered)) {
+                break;
+            }
+            try {
+                AppSettingKey.USER_DOB.validate(dobEntered);
+                settingsService.setSetting(AppSettingKey.USER_DOB, dobEntered.trim());
+                break;
+            } catch (IllegalArgumentException e) {
+                printMessage(terminal, "⚠ " + e.getMessage());
+            }
+        }
+        return true;
+    }
+
+    private String promptValidLastFourDigits(
+            Terminal terminal,
+            ResourceLoader resourceLoader,
+            TemplateExecutor templateExecutor
+    ) {
+        while (true) {
+            String entered = promptHelper.promptString(
+                    "Last 4 digits (optional, e.g. 1234 — helps identify your card/account and unlock some PDFs):",
+                    null, terminal, resourceLoader, templateExecutor).orElse(null);
+            if (isBlank(entered)) {
+                return null;
+            }
+            try {
+                return InstrumentService.validateLastFourDigits(entered);
+            } catch (IllegalArgumentException e) {
+                printMessage(terminal, "⚠ " + e.getMessage());
+            }
         }
     }
 

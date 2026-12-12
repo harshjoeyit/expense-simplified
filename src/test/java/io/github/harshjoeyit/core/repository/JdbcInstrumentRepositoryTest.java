@@ -41,7 +41,7 @@ class JdbcInstrumentRepositoryTest {
         Instrument instrument = Instrument.builder()
                 .id("test-acc")
                 .description("Test HDFC Account")
-                .maskedNum("XXX9999")
+                .lastFourDigits("9999")
                 .statementType(StatementType.HDFC_ACC)
                 .userId("user-1")
                 .build();
@@ -52,7 +52,7 @@ class JdbcInstrumentRepositoryTest {
         assertThat(found).isPresent();
         assertThat(found.get().id()).isEqualTo("test-acc");
         assertThat(found.get().description()).isEqualTo("Test HDFC Account");
-        assertThat(found.get().maskedNum()).isEqualTo("XXX9999");
+        assertThat(found.get().lastFourDigits()).isEqualTo("9999");
         assertThat(found.get().statementType()).isEqualTo(StatementType.HDFC_ACC);
         assertThat(found.get().userId()).isEqualTo("user-1");
     }
@@ -62,7 +62,7 @@ class JdbcInstrumentRepositoryTest {
         Instrument instrument = Instrument.builder()
                 .id("test-cc")
                 .description("Old Card Name")
-                .maskedNum("XXX1111")
+                .lastFourDigits("1111")
                 .statementType(StatementType.HDFC_CC)
                 .build();
 
@@ -71,7 +71,7 @@ class JdbcInstrumentRepositoryTest {
         Instrument updated = Instrument.builder()
                 .id("test-cc")
                 .description("New Card Name")
-                .maskedNum("XXX2222")
+                .lastFourDigits("2222")
                 .statementType(StatementType.HDFC_CC)
                 .build();
 
@@ -80,7 +80,7 @@ class JdbcInstrumentRepositoryTest {
         Optional<Instrument> found = instrumentRepository.findById("test-cc");
         assertThat(found).isPresent();
         assertThat(found.get().description()).isEqualTo("New Card Name");
-        assertThat(found.get().maskedNum()).isEqualTo("XXX2222");
+        assertThat(found.get().lastFourDigits()).isEqualTo("2222");
     }
 
     @Test

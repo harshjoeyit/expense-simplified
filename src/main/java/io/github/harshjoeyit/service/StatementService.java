@@ -1,5 +1,6 @@
 package io.github.harshjoeyit.service;
 
+import io.github.harshjoeyit.core.model.Instrument;
 import io.github.harshjoeyit.core.model.StatementType;
 import io.github.harshjoeyit.core.dedup.DeduplicationResult;
 import io.github.harshjoeyit.core.dedup.TransactionDeduplicationEngine;
@@ -9,6 +10,7 @@ import io.github.harshjoeyit.core.model.NormalizedTransaction;
 import io.github.harshjoeyit.core.model.Statement;
 import io.github.harshjoeyit.core.parse.Parser;
 import io.github.harshjoeyit.core.parse.PdfParser;
+import io.github.harshjoeyit.core.parse.PdfPasswordResolver;
 import io.github.harshjoeyit.core.parse.bob.pdf.BobAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcCreditCardStatementParser;
@@ -18,7 +20,10 @@ import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStateme
 import io.github.harshjoeyit.core.repository.StatementRepository;
 import io.github.harshjoeyit.core.repository.TransactionRepository;
 import io.github.harshjoeyit.core.model.StatementImportResult;
+import io.github.harshjoeyit.settings.model.AppSettingKey;
+import io.github.harshjoeyit.settings.service.SettingsService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
@@ -42,6 +47,9 @@ public class StatementService {
     private final TransactionRepository transactionRepository;
     private final TransactionDeduplicationEngine deduplicationEngine;
     private final TransactionMapper mapper;
+    private final SettingsService settingsService;
+    private final InstrumentService instrumentService;
+    private final PdfPasswordResolver pdfPasswordResolver;
 
     public StatementService(
             HdfcAccountStatementParser hdfcAccountParser,
@@ -54,6 +62,26 @@ public class StatementService {
             StatementRepository statementRepository,
             TransactionRepository transactionRepository,
             TransactionDeduplicationEngine deduplicationEngine) {
+        this(hdfcAccountParser, hdfcCreditCardParser, hdfcCreditCardPdfParser, scapiaCreditCardParser,
+                iciciCreditCardParser, bobAccountParser, mapper, statementRepository, transactionRepository,
+                deduplicationEngine, null, null, new PdfPasswordResolver());
+    }
+
+    @Autowired
+    public StatementService(
+            HdfcAccountStatementParser hdfcAccountParser,
+            HdfcCreditCardStatementParser hdfcCreditCardParser,
+            HdfcCreditCardPdfStatementParser hdfcCreditCardPdfParser,
+            ScapiaCreditCardStatementParser scapiaCreditCardParser,
+            IciciCreditCardStatementParser iciciCreditCardParser,
+            BobAccountStatementParser bobAccountParser,
+            TransactionMapper mapper,
+            StatementRepository statementRepository,
+            TransactionRepository transactionRepository,
+            TransactionDeduplicationEngine deduplicationEngine,
+            SettingsService settingsService,
+            InstrumentService instrumentService,
+            PdfPasswordResolver pdfPasswordResolver) {
         this.hdfcAccountParser = hdfcAccountParser;
         this.hdfcCreditCardParser = hdfcCreditCardParser;
         this.hdfcCreditCardPdfParser = hdfcCreditCardPdfParser;
@@ -64,6 +92,22 @@ public class StatementService {
         this.statementRepository = statementRepository;
         this.transactionRepository = transactionRepository;
         this.deduplicationEngine = deduplicationEngine;
+        this.settingsService = settingsService;
+        this.instrumentService = instrumentService;
+        this.pdfPasswordResolver = pdfPasswordResolver != null ? pdfPasswordResolver : new PdfPasswordResolver();
+    }
+
+    public List<String> resolvePdfPasswordCandidates(StatementType statementType, String instrumentId) {
+        String userName = settingsService != null
+                ? settingsService.getSetting(AppSettingKey.USER_NAME).orElse(null)
+                : null;
+        String userDob = settingsService != null
+                ? settingsService.getSetting(AppSettingKey.USER_DOB).orElse(null)
+                : null;
+        String lastFourDigits = instrumentService != null
+                ? instrumentService.findById(instrumentId).map(Instrument::lastFourDigits).orElse(null)
+                : null;
+        return pdfPasswordResolver.resolveCandidates(statementType, userName, userDob, lastFourDigits);
     }
 
     public StatementImportResult importStatement(

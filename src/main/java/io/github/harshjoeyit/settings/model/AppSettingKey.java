@@ -2,6 +2,10 @@ package io.github.harshjoeyit.settings.model;
 
 import lombok.Getter;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -63,6 +67,18 @@ public enum AppSettingKey {
             "Whether initial user onboarding setup has been completed (true/false)",
             "false",
             AppSettingKey::validateBoolean
+    ),
+    USER_NAME(
+            "user_name",
+            "Your name as per bank records (used to personalize prompts and unlock PDFs)",
+            null,
+            AppSettingKey::validateUserName
+    ),
+    USER_DOB(
+            "user_dob",
+            "Your date of birth (DD-MM-YYYY, stored locally only to unlock bank PDFs)",
+            null,
+            AppSettingKey::validateDob
     );
 
     private final String key;
@@ -154,5 +170,36 @@ public enum AppSettingKey {
         if (!"true".equals(trimmed) && !"false".equals(trimmed)) {
             throw new IllegalArgumentException("Value must be 'true' or 'false', got: " + value);
         }
+    }
+
+    public static void validateUserName(String value) {
+        validateNonBlank(value);
+        String trimmed = value.trim();
+        String lettersOnly = trimmed.replaceAll("[^a-zA-Z]", "");
+        if (lettersOnly.length() < 2 || !trimmed.matches("^[a-zA-Z][a-zA-Z .'-]*$")) {
+            throw new IllegalArgumentException(
+                    "Name must contain at least 2 letters and only letters, spaces, dots, hyphens, or apostrophes");
+        }
+    }
+
+    public static LocalDate parseDob(String value) {
+        validateNonBlank(value);
+        String trimmed = value.trim();
+        for (String pattern : List.of("dd-MM-uuuu", "uuuu-MM-dd", "dd/MM/uuuu")) {
+            try {
+                DateTimeFormatter fmt = DateTimeFormatter.ofPattern(pattern).withResolverStyle(ResolverStyle.STRICT);
+                LocalDate parsed = LocalDate.parse(trimmed, fmt);
+                if (parsed.isAfter(LocalDate.now())) {
+                    throw new IllegalArgumentException("Date of birth cannot be in the future");
+                }
+                return parsed;
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        throw new IllegalArgumentException("Date of birth must be a valid date in DD-MM-YYYY format (for example: 15-08-1995)");
+    }
+
+    private static void validateDob(String value) {
+        parseDob(value);
     }
 }

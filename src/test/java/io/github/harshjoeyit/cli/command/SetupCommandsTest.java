@@ -52,6 +52,7 @@ class SetupCommandsTest {
     @Test
     void runSetup_whenFirstInstrumentCancelled_doesNotMarkOnboarded() {
         when(onboardingHelper.isOnboarded()).thenReturn(false);
+        when(onboardingHelper.promptAndSaveUserProfile(any(), any(), any())).thenReturn(true);
         when(onboardingHelper.promptAndAddInstrument(any(), any(), any())).thenReturn(Optional.empty());
 
         String out = setupCommands.runSetup();
@@ -63,6 +64,7 @@ class SetupCommandsTest {
     @Test
     void runSetup_whenInstrumentAndFriendAdded_completesAndShowsReadyMessage() {
         when(onboardingHelper.isOnboarded()).thenReturn(false);
+        when(onboardingHelper.promptAndSaveUserProfile(any(), any(), any())).thenReturn(true);
         when(onboardingHelper.promptAndAddInstrument(any(), any(), any())).thenAnswer(inv -> {
             Instrument saved = instrumentService.addInstrument("hdfc-acc", StatementType.HDFC_ACC, "HDFC", null);
             return Optional.of(saved);

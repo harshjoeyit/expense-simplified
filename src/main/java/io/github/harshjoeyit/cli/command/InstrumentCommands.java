@@ -55,7 +55,7 @@ public class InstrumentCommands extends AbstractShellComponent {
             @Option(longNames = "id", shortNames = 'i', description = "Unique short ID (e.g. hdfc-sal-acc)") String id,
             @Option(longNames = "type", shortNames = 't', description = "Statement type (HDFC_ACC, HDFC_CC, SCAPIA_CC, ICICI_CC, BOB_ACC)") StatementType type,
             @Option(longNames = "description", shortNames = 'd', description = "Account or card description") String description,
-            @Option(longNames = "masked-num", shortNames = 'm', description = "Masked number (optional, e.g. XXX1234)") String maskedNum
+            @Option(longNames = "last-four-digits", shortNames = 'm', description = "Last 4 digits (optional, e.g. 1234)") String lastFourDigits
     ) {
         try {
             boolean interactive = isBlank(id) || type == null || isBlank(description);
@@ -87,17 +87,17 @@ public class InstrumentCommands extends AbstractShellComponent {
                 return "⚠ Description cannot be blank";
             }
 
-            String targetMaskedNum = maskedNum;
-            if (interactive && targetMaskedNum == null) {
-                targetMaskedNum = promptString("Masked number (optional, e.g. XXX1234):", null).orElse(null);
+            String targetLastFourDigits = lastFourDigits;
+            if (interactive && targetLastFourDigits == null) {
+                targetLastFourDigits = promptValidLastFourDigits(null);
             }
 
-            Instrument saved = instrumentService.addInstrument(targetId, targetType, targetDescription, targetMaskedNum);
+            Instrument saved = instrumentService.addInstrument(targetId, targetType, targetDescription, targetLastFourDigits);
             return String.format("✓ Instrument added: [%s] %s (%s)%s",
                     saved.id(),
                     saved.description(),
                     saved.statementType(),
-                    saved.maskedNum() != null ? " - " + saved.maskedNum() : "");
+                    saved.lastFourDigits() != null ? " - " + saved.lastFourDigits() : "");
         } catch (IllegalArgumentException | DuplicateInstrumentException e) {
             return "⚠ " + e.getMessage();
         }
@@ -111,7 +111,7 @@ public class InstrumentCommands extends AbstractShellComponent {
             @Option(longNames = "id", shortNames = 'i', description = "Existing instrument ID") String id,
             @Option(longNames = "type", shortNames = 't', description = "New statement type (only if no statements imported)") StatementType type,
             @Option(longNames = "description", shortNames = 'd', description = "New description") String description,
-            @Option(longNames = "masked-num", shortNames = 'm', description = "New masked number") String maskedNum
+            @Option(longNames = "last-four-digits", shortNames = 'm', description = "New last 4 digits (e.g. 1234)") String lastFourDigits
     ) {
         try {
             boolean interactive = isBlank(id);
@@ -124,7 +124,7 @@ public class InstrumentCommands extends AbstractShellComponent {
 
             StatementType targetType = type;
             String targetDescription = description;
-            String targetMaskedNum = maskedNum;
+            String targetLastFourDigits = lastFourDigits;
 
             if (interactive) {
                 Optional<Instrument> optExisting = instrumentService.findById(targetId);
@@ -136,20 +136,20 @@ public class InstrumentCommands extends AbstractShellComponent {
                 if (targetDescription == null) {
                     targetDescription = promptString("Description:", existing.description()).orElse(existing.description());
                 }
-                if (targetMaskedNum == null) {
-                    targetMaskedNum = promptString("Masked number (optional):", existing.maskedNum()).orElse(null);
+                if (targetLastFourDigits == null) {
+                    targetLastFourDigits = promptValidLastFourDigits(existing.lastFourDigits());
                 }
                 if (targetType == null && instrumentService.getStatementCount(targetId) == 0) {
                     targetType = promptStatementType("Select statement type:").orElse(existing.statementType());
                 }
             }
 
-            Instrument updated = instrumentService.updateInstrument(targetId, targetType, targetDescription, targetMaskedNum);
+            Instrument updated = instrumentService.updateInstrument(targetId, targetType, targetDescription, targetLastFourDigits);
             return String.format("✓ Instrument updated: [%s] %s (%s)%s",
                     updated.id(),
                     updated.description(),
                     updated.statementType(),
-                    updated.maskedNum() != null ? " - " + updated.maskedNum() : "");
+                    updated.lastFourDigits() != null ? " - " + updated.lastFourDigits() : "");
         } catch (IllegalArgumentException | IllegalStateException e) {
             return "⚠ " + e.getMessage();
         }
@@ -196,6 +196,28 @@ public class InstrumentCommands extends AbstractShellComponent {
                 continue;
             }
             return trimmed;
+        }
+    }
+
+    private String promptValidLastFourDigits(String defaultValue) {
+        Terminal terminal = safeGetTerminal();
+        while (true) {
+            String entered = promptString(
+                    "Last 4 digits (optional, e.g. 1234 — helps identify your card/account and unlock some PDFs):", defaultValue)
+                    .orElse(null);
+            if (isBlank(entered)) {
+                return null;
+            }
+            try {
+                return InstrumentService.validateLastFourDigits(entered);
+            } catch (IllegalArgumentException e) {
+                if (terminal != null) {
+                    terminal.writer().println("⚠ " + e.getMessage());
+                    terminal.flush();
+                } else {
+                    return entered.trim();
+                }
+            }
         }
     }
 
@@ -255,7 +277,7 @@ public class InstrumentCommands extends AbstractShellComponent {
 
     private String renderInstrumentsTable(List<Instrument> instruments) {
         String[][] data = new String[instruments.size() + 1][4];
-        data[0] = new String[]{"ID", "Statement Type", "Description", "Masked Number"};
+        data[0] = new String[]{"ID", "Statement Type", "Description", "Last 4 Digits"};
 
         for (int i = 0; i < instruments.size(); i++) {
             Instrument inst = instruments.get(i);
@@ -263,7 +285,7 @@ public class InstrumentCommands extends AbstractShellComponent {
                     inst.id(),
                     inst.statementType() != null ? inst.statementType().name() : "-",
                     inst.description() != null ? inst.description() : "-",
-                    inst.maskedNum() != null ? inst.maskedNum() : "-"
+                    inst.lastFourDigits() != null ? formatMaskedNumber(inst.statementType(), inst.lastFourDigits()) : "-"
             };
         }
 
@@ -271,6 +293,20 @@ public class InstrumentCommands extends AbstractShellComponent {
         TableBuilder tableBuilder = new TableBuilder(model);
         tableBuilder.addFullBorder(BorderStyle.fancy_light);
         return tableBuilder.build().render(120);
+    }
+
+    private static String formatMaskedNumber(StatementType type, String lastFourDigits) {
+        if (lastFourDigits == null || lastFourDigits.isBlank()) {
+            return "-";
+        }
+        String trimmed = lastFourDigits.trim();
+        if (!trimmed.matches("^\\d{4}$")) {
+            return trimmed;
+        }
+        if (type != null && type.name().endsWith("_CC")) {
+            return "XXXX-XXXX-XXXX-" + trimmed;
+        }
+        return "XXXX-XXXX-" + trimmed;
     }
 
     private boolean isBlank(String value) {

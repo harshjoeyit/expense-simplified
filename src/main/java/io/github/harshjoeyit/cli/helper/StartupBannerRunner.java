@@ -52,8 +52,10 @@ public class StartupBannerRunner implements ApplicationRunner {
         out.println("│  Local-first expense tracking. Zero cloud clutter.  │");
         out.println("╰─────────────────────────────────────────────────────╯");
         if (!onboardingHelper.isOnboarded()) {
-            out.println("👋 First time here? Run 'setup' to add your first bank account or card.");
+            out.println("👋  First time here? Run 'setup' to add your first bank account or card.");
         } else {
+            onboardingHelper.getUserFirstName()
+                    .ifPresent(name -> out.println("👋  Welcome back, " + name + "!"));
             String tip = STARTUP_TIPS.get(ThreadLocalRandom.current().nextInt(STARTUP_TIPS.size()));
             out.println("💡 Tip: " + tip);
         }

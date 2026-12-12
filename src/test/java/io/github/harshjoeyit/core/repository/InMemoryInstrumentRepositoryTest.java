@@ -24,7 +24,7 @@ class InMemoryInstrumentRepositoryTest {
         Instrument instrument = Instrument.builder()
                 .id("hdfc-acc")
                 .description("HDFC Salary")
-                .maskedNum("XXX1234")
+                .lastFourDigits("1234")
                 .statementType(StatementType.HDFC_ACC)
                 .build();
 
