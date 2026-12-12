@@ -12,6 +12,7 @@ import io.github.harshjoeyit.core.parse.PdfParser;
 import io.github.harshjoeyit.core.parse.bob.pdf.BobAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcCreditCardStatementParser;
+import io.github.harshjoeyit.core.parse.hdfc.pdf.HdfcCreditCardPdfStatementParser;
 import io.github.harshjoeyit.core.parse.icici.pdf.IciciCreditCardStatementParser;
 import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStatementParser;
 import io.github.harshjoeyit.core.repository.StatementRepository;
@@ -33,6 +34,7 @@ public class StatementService {
 
     private final HdfcAccountStatementParser hdfcAccountParser;
     private final HdfcCreditCardStatementParser hdfcCreditCardParser;
+    private final HdfcCreditCardPdfStatementParser hdfcCreditCardPdfParser;
     private final ScapiaCreditCardStatementParser scapiaCreditCardParser;
     private final IciciCreditCardStatementParser iciciCreditCardParser;
     private final BobAccountStatementParser bobAccountParser;
@@ -44,6 +46,7 @@ public class StatementService {
     public StatementService(
             HdfcAccountStatementParser hdfcAccountParser,
             HdfcCreditCardStatementParser hdfcCreditCardParser,
+            HdfcCreditCardPdfStatementParser hdfcCreditCardPdfParser,
             ScapiaCreditCardStatementParser scapiaCreditCardParser,
             IciciCreditCardStatementParser iciciCreditCardParser,
             BobAccountStatementParser bobAccountParser,
@@ -53,6 +56,7 @@ public class StatementService {
             TransactionDeduplicationEngine deduplicationEngine) {
         this.hdfcAccountParser = hdfcAccountParser;
         this.hdfcCreditCardParser = hdfcCreditCardParser;
+        this.hdfcCreditCardPdfParser = hdfcCreditCardPdfParser;
         this.scapiaCreditCardParser = scapiaCreditCardParser;
         this.iciciCreditCardParser = iciciCreditCardParser;
         this.bobAccountParser = bobAccountParser;
@@ -138,7 +142,8 @@ public class StatementService {
         return switch (type) {
             case ICICI_CC -> iciciCreditCardParser;
             case BOB_ACC -> bobAccountParser;
-            case HDFC_ACC, HDFC_CC, SCAPIA_CC -> throw new UnsupportedOperationException(
+            case HDFC_CC -> hdfcCreditCardPdfParser;
+            case HDFC_ACC, SCAPIA_CC -> throw new UnsupportedOperationException(
                     "PDF format is not supported for " + type);
         };
     }

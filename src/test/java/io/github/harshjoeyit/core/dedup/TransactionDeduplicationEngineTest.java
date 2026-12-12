@@ -160,6 +160,23 @@ class TransactionDeduplicationEngineTest {
         assertThat(result.duplicates()).isEmpty();
     }
 
+    @Test
+    @DisplayName("Cross-format match: ignores seconds and counterparty whitespace differences when bankReference is null")
+    void deduplicate_crossFormatPdfAndCsv_matchesAsDuplicate() {
+        NormalizedTransaction existingPdf = createTxn(
+                "HDFC_CC", 2L, "2026-10-16T21:27:00", 954.0, TxnDirection.DEBIT, null, "ASSPLBangalore");
+        NormalizedTransaction incomingCsv = createTxn(
+                "HDFC_CC", null, "2026-10-16T21:27:35", 954.0, TxnDirection.DEBIT, null, "ASSPL Bangalore");
+
+        when(transactionRepository.findByDateRange(any(), any())).thenReturn(List.of(existingPdf));
+
+        DeduplicationResult result = engine.deduplicate("HDFC_CC", List.of(incomingCsv));
+
+        assertThat(result.isFullDuplicate()).isTrue();
+        assertThat(result.newTransactions()).isEmpty();
+        assertThat(result.duplicates()).hasSize(1);
+    }
+
     private NormalizedTransaction createTxn(
             String instrumentId,
             Long statementId,

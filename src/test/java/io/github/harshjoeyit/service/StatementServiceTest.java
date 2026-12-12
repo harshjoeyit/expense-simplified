@@ -13,6 +13,7 @@ import io.github.harshjoeyit.core.parse.bob.pdf.BobAccountStatementParser;
 import io.github.harshjoeyit.core.parse.exception.PdfPasswordException;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcAccountStatementParser;
 import io.github.harshjoeyit.core.parse.hdfc.delimited.HdfcCreditCardStatementParser;
+import io.github.harshjoeyit.core.parse.hdfc.pdf.HdfcCreditCardPdfStatementParser;
 import io.github.harshjoeyit.core.parse.icici.pdf.IciciCreditCardStatementParser;
 import io.github.harshjoeyit.core.parse.scapia.delimited.ScapiaCreditCardStatementParser;
 import io.github.harshjoeyit.core.repository.StatementRepository;
@@ -41,6 +42,8 @@ class StatementServiceTest {
     @Mock
     private HdfcCreditCardStatementParser hdfcCreditCardParser;
     @Mock
+    private HdfcCreditCardPdfStatementParser hdfcCreditCardPdfParser;
+    @Mock
     private ScapiaCreditCardStatementParser scapiaCreditCardParser;
     @Mock
     private IciciCreditCardStatementParser iciciCreditCardParser;
@@ -62,6 +65,7 @@ class StatementServiceTest {
         statementService = new StatementService(
                 hdfcAccountParser,
                 hdfcCreditCardParser,
+                hdfcCreditCardPdfParser,
                 scapiaCreditCardParser,
                 iciciCreditCardParser,
                 bobAccountParser,
@@ -303,5 +307,35 @@ class StatementServiceTest {
                 csvFile, FileType.DELIMITED, StatementType.BOB_ACC, "BOB_SAVINGS"))
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("Delimited/CSV format is not supported");
+    }
+
+    @Test
+    void importStatement_pdfForHdfcCc_parsesWithPasswordAndSavesStatement(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.io.File pdfFile = java.nio.file.Files.createFile(tempDir.resolve("hdfc-cc.pdf")).toFile();
+        NormalizedTransaction parsed = NormalizedTransaction.builder().datetime(LocalDateTime.now()).amount(954.0).build();
+        when(hdfcCreditCardPdfParser.parsePdf(pdfFile, "secret")).thenReturn(List.of(parsed));
+
+        DeduplicationResult newTxnResult = new DeduplicationResult(
+                List.of(parsed),
+                List.of(),
+                List.of(),
+                null
+        );
+        when(deduplicationEngine.deduplicate("HDFC_MILLENNIA", List.of(parsed))).thenReturn(newTxnResult);
+        when(mapper.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(statementRepository.saveStatement(any())).thenAnswer(invocation -> {
+            Statement s = invocation.getArgument(0);
+            return s.toBuilder().id(4L).build();
+        });
+
+        StatementImportResult result = statementService.importStatement(
+                pdfFile, FileType.PDF, StatementType.HDFC_CC, "HDFC_MILLENNIA", "secret");
+
+        assertThat(result.statement()).isNotNull();
+        assertThat(result.statement().fileType()).isEqualTo(FileType.PDF);
+        assertThat(result.statement().instrumentId()).isEqualTo("HDFC_MILLENNIA");
+        verify(hdfcCreditCardPdfParser).parsePdf(pdfFile, "secret");
+        verify(statementRepository).saveStatement(any());
+        verify(transactionRepository).saveTransactions(List.of(parsed));
     }
 }

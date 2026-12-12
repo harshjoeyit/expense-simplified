@@ -36,6 +36,7 @@ public record DuplicateKey(
     }
 
     private static String normalize(String s) {
-        return s == null ? "" : s.trim().replaceAll("\\s+", " ").toUpperCase();
+        // Strip all whitespace so PDF/CSV spacing differences (e.g. "ASSPLBangalore" vs "ASSPL Bangalore") still match.
+        return s == null ? "" : s.replaceAll("\\s+", "").toUpperCase();
     }
 }
